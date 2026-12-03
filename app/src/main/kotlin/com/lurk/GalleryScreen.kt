@@ -181,9 +181,11 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
             }
         }
     }
-    LaunchedEffect(pager.settledPage) {
+    val settlement = rememberGallerySettlement(pager, mainDragging || thumbDragging || thumbnails.isScrollInProgress)
+    val layoutItem = media[settlement.committedPage.coerceIn(media.indices)]
+    LaunchedEffect(settlement.committedPage) {
         zoomed = false
-        currentVideo = media[pager.settledPage].video
+        currentVideo = layoutItem.video
     }
     LaunchedEffect(pager.settledPage, opening, returning) {
         if (opening || returning) return@LaunchedEffect
@@ -192,24 +194,16 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
         try { awaitCancellation() } finally { requests.forEach { it.dispose() } }
     }
     var videoBottomHeight by remember { mutableIntStateOf(0) }
-    var frozenThumbBottom by remember { mutableStateOf<Dp?>(null) }
     val densityForControls = LocalDensity.current
-    val thumbBottom = frozenThumbBottom ?: if (media[pager.currentPage].isVideo && videoBottomHeight > 0) with(densityForControls) { videoBottomHeight.toDp() } + 8.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 32.dp
+    val thumbBottom = if (layoutItem.isVideo && videoBottomHeight > 0) with(densityForControls) { videoBottomHeight.toDp() } + 8.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 32.dp
     LaunchedEffect(mainDragging, thumbDragging) {
         if (thumbDragging) {
-            frozenThumbBottom = thumbBottom
             zoomed = false
             scrollOwner = 2
             pager.stopScroll()
         } else if (mainDragging) {
-            frozenThumbBottom = null
             scrollOwner = 1
             thumbnails.stopScroll()
-        }
-    }
-    LaunchedEffect(thumbnails) {
-        snapshotFlow { thumbDragging || thumbnails.isScrollInProgress }.collectLatest { moving ->
-            if (!moving) { delay(32); frozenThumbBottom = null }
         }
     }
     LaunchedEffect(scrollOwner, opening, returning) {
@@ -217,7 +211,13 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
             val owner = scrollOwner; val source = if (owner == 1) pager else thumbnails; val target = if (owner == 1) thumbnails else pager
             var previous = source.currentPage
             var lastTick = -12L
-            snapshotFlow { source.currentPage to source.currentPageOffsetFraction }.collect { (page, offset) ->
+            snapshotFlow { Triple(source.currentPage, source.currentPageOffsetFraction, source.isScrollInProgress || (owner == 2 && thumbDragging)) }.collectLatest { (page, offset, moving) ->
+                val settleStrip = owner == 2 && !moving
+                if (settleStrip) {
+                    withFrameNanos {}
+                    if (scrollOwner != 2 || mainDragging || thumbDragging || thumbnails.isScrollInProgress)
+                        return@collectLatest
+                }
                 val now = android.os.SystemClock.uptimeMillis()
                 if (owner == 2 && page != previous && now - lastTick >= 12L) {
                     haptics.performHapticFeedback(HapticFeedbackType.KeyboardTap)
@@ -226,8 +226,10 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
                 previous = page
                 val position = (page + offset).coerceIn(0f, target.pageCount - 1f)
                 val nearest = position.roundToInt()
-                val fraction = position - nearest
-                if (target.currentPage != nearest || abs(target.currentPageOffsetFraction - fraction) > .001f) {
+                val fraction = if (settleStrip) 0f else position - nearest
+                val offsetChanged = if (settleStrip) target.currentPageOffsetFraction != 0f
+                    else abs(target.currentPageOffsetFraction - fraction) > .001f
+                if (target.currentPage != nearest || offsetChanged) {
                     target.requestScrollToPage(nearest, fraction)
                 }
             }
@@ -280,11 +282,17 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
             }.background(Color.Black))
             if ((playerMounted || openingFinished) && !(returning && media[pager.currentPage].isVideo)) HorizontalPager(pager, userScrollEnabled = !zoomed && !fullscreen && !returning && !opening && !thumbDragging, beyondViewportPageCount = 0, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (showHero) 0f else motion.position; translationX = slide }.backdropSource(backdrop)) { index ->
                 val item = media[index]
-                if (item.isVideo && pager.settledPage == index) CompositionLocalProvider(LocalBackdrop provides null) {
+                if (item.isVideo && settlement.readyPage == index && !opening && !returning) CompositionLocalProvider(LocalBackdrop provides null) {
                     VideoPlayer(item, item.fromThreadPreview && media.count { it.isVideo } == 1,
                         { controls = it }, { fullscreen = it }, { currentVideo = it }, { videoBottomHeight = it }, { exitFullscreen[0] = it })
                 }
-                else {
+                else if (item.isVideo) {
+                    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                        AsyncImage(mediaRequest(context, item.thumbnail.ifEmpty { item.original }, 1600),
+                            "视频封面", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                        Icon(Icons.Rounded.PlayCircleFilled, null, Modifier.size(56.dp), tint = Color.White)
+                    }
+                } else {
                     var scale by remember { mutableFloatStateOf(1f) }; var offset by remember { mutableStateOf(Offset.Zero) }; var zoomJob by remember { mutableStateOf<Job?>(null) }
                     var imageFailed by remember { mutableStateOf(false) }; var imageReady by remember { mutableStateOf(false) }
                     var displayedDrawable by remember { mutableStateOf<android.graphics.drawable.Drawable?>((if (index == initial) preview else context.imageLoader.memoryCache?.get(MemoryCache.Key(item.original))?.bitmap)?.let { android.graphics.drawable.BitmapDrawable(context.resources, it) }) }
@@ -399,13 +407,18 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
                     val thumbWidth = with(density) { (width * .16f).toDp() }
                     HorizontalPager(thumbnails, flingBehavior = rememberGalleryThumbnailFling(thumbnails), overscrollEffect = null, userScrollEnabled = controls && !opening && !returning, pageSize = PageSize.Fixed(thumbWidth), contentPadding = PaddingValues(horizontal = with(density) { (width * .42f).toDp() }), modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = thumbBottom).fillMaxWidth().height(64.dp).graphicsLayer { alpha = thumbnailAlpha * motion.position }) { index ->
                         val item = media[index]; val selected = pager.currentPage == index
-                        Box(Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 2.dp).clip(RoundedCornerShape(8.dp)).border(2.dp, if (selected) Color.White else Color.Transparent, RoundedCornerShape(8.dp)).feedbackClickable(enabled = controls && !opening && !returning, type = HapticFeedbackType.KeyboardTap) { scrollOwner = 0; frozenThumbBottom = null; zoomed = false; pager.requestScrollToPage(index); thumbnails.requestScrollToPage(index) }) { AsyncImage(mediaRequest(context, item.thumbnail.ifEmpty { item.original }, 160), "第 ${index + 1} 项", Modifier.fillMaxSize().padding(2.dp).clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.Crop); if (item.isVideo) Icon(Icons.Rounded.PlayCircleFilled, null, Modifier.align(Alignment.Center).size(28.dp), tint = Color.White); if (!selected) Box(Modifier.matchParentSize().padding(2.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = .5f))) }
+                        Box(Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 2.dp).clip(RoundedCornerShape(8.dp)).border(2.dp, if (selected) Color.White else Color.Transparent, RoundedCornerShape(8.dp)).feedbackClickable(enabled = controls && !opening && !returning, type = HapticFeedbackType.KeyboardTap) { scrollOwner = 0; zoomed = false; pager.requestScrollToPage(index); thumbnails.requestScrollToPage(index) }) { AsyncImage(mediaRequest(context, item.thumbnail.ifEmpty { item.original }, 160), "第 ${index + 1} 项", Modifier.fillMaxSize().padding(2.dp).clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.Crop); if (item.isVideo) Icon(Icons.Rounded.PlayCircleFilled, null, Modifier.align(Alignment.Center).size(28.dp), tint = Color.White); if (!selected) Box(Modifier.matchParentSize().padding(2.dp).clip(RoundedCornerShape(6.dp)).background(Color.White.copy(alpha = .5f))) }
                     }
                 }
                 if (controls && !opening && !returning) Row(Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(96.dp)) { GalleryIcon(Icons.Rounded.ArrowBack, "关闭", glass, translucent, ::dismiss) }
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text("${pager.currentPage + 1} / ${media.size}", Modifier.background(Color.Black.copy(alpha = .45f), RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 6.dp), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-                    Row(Modifier.width(96.dp), horizontalArrangement = Arrangement.End) { val item = media[pager.currentPage].let { if (it.isVideo) it.copy(video = currentVideo) else it }; GalleryIcon(Icons.Rounded.Download, if (!item.isVideo) "保存图片" else "保存视频", glass, translucent) { save(item) } }
+                    Row(Modifier.width(96.dp), horizontalArrangement = Arrangement.End) {
+                        val item = if (layoutItem.isVideo) layoutItem.copy(video = currentVideo) else layoutItem
+                        GalleryIcon(Icons.Rounded.Download, if (!item.isVideo) "保存图片" else "保存视频", glass, translucent) {
+                            if (settlement.readyPage == pager.currentPage) save(item)
+                        }
+                    }
                 }
             }
         }

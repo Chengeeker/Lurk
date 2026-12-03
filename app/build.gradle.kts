@@ -10,9 +10,9 @@ android {
         applicationId = "com.lurk"
         minSdk = 24
         targetSdk = 36
-        versionCode = 112
+        versionCode = 113
         // Resume normal patch versions after the approved Compose release.
-        versionName = "3.1.4"
+        versionName = "3.1.5"
         ndk { abiFilters += "arm64-v8a" }
     }
     compileOptions {
@@ -38,7 +38,9 @@ android {
     }
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName(if (useLurkBks) "lurkBks" else "debug")
+            if (providers.gradleProperty("ciUnsignedRelease").orNull != "true") {
+                signingConfig = signingConfigs.getByName(if (useLurkBks) "lurkBks" else "debug")
+            }
             isMinifyEnabled = false
         }
     }
