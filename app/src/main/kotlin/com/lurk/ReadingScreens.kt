@@ -305,10 +305,10 @@ fun <T> PagedContent(
 }
 
 @Composable
-fun FeedScreen() {
+internal fun FeedScreen(bars: ReadingBars? = null) {
     val model = LocalState.current; val open = LocalOpen.current
     var section by rememberSaveable { mutableIntStateOf(1) }
-    FrostedFrame(104.dp, header = { Column {
+    FrostedFrame(104.dp, readingBars = bars, header = { Column {
         PageBar("动态", titleWeight = FontWeight.Bold, actions = { IconButton(onClick = tapFeedback { open(Route("search")) }) { Icon(Icons.Rounded.Search, "搜索") } })
         OriginalTabBar(section, listOf("关注", "推荐", "热榜"), { section = it }, MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold), MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, fontWeight = FontWeight.Normal))
     } }) {
@@ -377,3 +377,4 @@ fun FeedEmptyState(following: Boolean, error: String?, retry: () -> Unit) {
         Spacer(Modifier.height(16.dp)); FilledTonalButton(onClick = tapFeedback(retry)) { Text(if (following) "刷新" else "重试") }
     }
 }
+

@@ -239,7 +239,8 @@ fun ThreadScreen(tid: String, targetPid: String, back: () -> Unit) {
     val agreement = model.agrees[tid] ?: (item.agreed to (item.agrees.toIntOrNull() ?: 0))
     val ownThread = ownsPost(model.account, author)
     val bookmarked = model.saved().any { it.id == tid }
-    FrostedFrame(header = {
+    val readingBars = rememberReadingBars(tid, true)
+    FrostedFrame(readingBars = readingBars, header = {
         CenterAlignedTopAppBar(title = {
             if (forum.s("name").isNotEmpty()) Surface(onClick = tapFeedback { open(Route("forum", forum.s("name"))) }, shape = RoundedCornerShape(50), color = colors.surfaceContainerHighest) {
                 Row(Modifier.padding(start = 4.dp, top = 4.dp, end = 14.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -450,5 +451,6 @@ fun FloorSheet(tid: String, forum: JSONObject, post: JSONObject, ownThread: Bool
     actions?.let { row -> PostActions(row, ownThread || ownsPost(model.account, Author.parse(row.obj("author"))), true, { actions = null }, { target = row }, { delete = row }) }
     delete?.let { row -> DeleteConfirmation("删除回复", "确定要删除这条楼中楼回复吗？删除后将无法恢复。", { delete = null }) { model.action { api, _ -> api.deletePost(tid, row.s("id"), forum); delete = null; refresh++ } } }
 }
+
 
 

@@ -10,9 +10,9 @@ android {
         applicationId = "com.lurk"
         minSdk = 24
         targetSdk = 36
-        versionCode = 113
+        versionCode = 114
         // Resume normal patch versions after the approved Compose release.
-        versionName = "3.1.5"
+        versionName = "3.1.6"
         ndk { abiFilters += "arm64-v8a" }
     }
     compileOptions {
@@ -98,3 +98,4 @@ val verifyComposeAlignment by tasks.registering {
     }
 }
 tasks.matching { it.name == "preBuild" }.configureEach { dependsOn(verifyComposeAlignment) }
+

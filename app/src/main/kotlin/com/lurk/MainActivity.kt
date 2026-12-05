@@ -146,10 +146,11 @@ fun LurkApp(incoming: String?, consumeIncoming: () -> Unit) {
         LocalDensity provides remember(density, scale) { PreferenceDensity(density, scale) }, LocalRippleConfiguration provides null) {
         MaterialTheme(colorScheme = scheme, typography = originalTypography(if (model.store.bool("key_use_custom_font_weight", model.store.int("key_font_weight_index", 1) != 1)) model.store.int("key_font_weight_index", 1) else 1)) {
             CompositionLocalProvider(LocalOriginalCardColor provides (if (dark && model.store.bool("key_is_pure_black_dark")) Color(0xFF121212) else scheme.surfaceContainerLow), LocalDividerColor provides (if (dark && model.store.bool("key_is_pure_black_dark")) Color.White.copy(alpha = .1f) else scheme.outlineVariant.copy(alpha = if (dark) .2f else .3f)), LocalTextStyle provides MaterialTheme.typography.bodyMedium, androidx.compose.foundation.LocalIndication provides NoPressIndication) {
+            val homeBars = rememberReadingBars(tab, stack.isEmpty() && tab == 1)
             Surface(Modifier.fillMaxSize()) {
                 if (!model.ready) Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { CircularProgressIndicator() }
                 else Scaffold(contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal), snackbarHost = { SnackbarHost(snackbar) { data -> Snackbar(data, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), shape = RoundedCornerShape(16.dp), containerColor = Color(0xFF323232), contentColor = Color.White) } }, bottomBar = {
-                    if (stack.isEmpty() && !model.store.bool("key_use_floating_nav_bar", true)) OriginalNavigation(tab, dark, selectTab)
+                    if (stack.isEmpty() && !model.store.bool("key_use_floating_nav_bar", true)) Box(Modifier.readingSlide(homeBars, top = false)) { OriginalNavigation(tab, dark, selectTab) }
                 }) { padding ->
                     Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
                         val target = ScreenTarget(stack.lastOrNull(), tab, stack.size)
@@ -185,7 +186,7 @@ fun LurkApp(incoming: String?, consumeIncoming: () -> Unit) {
                                 "backup" -> BackupScreen(back)
                                 "saved", "history" -> SavedScreen(route.kind == "saved", back)
                                 "compose" -> EditorScreen(route.id, route.extra, back) { if (stack.lastOrNull()?.entry == route.entry) { stack.getOrNull(stack.lastIndex - 1)?.let { pageSessions[it.entry]?.let { session -> session.invalidation++ } }; pop() } }
-                                else -> when (visibleTab) { 0 -> OriginalFollowedScreen(); 1 -> FeedScreen(); 2 -> NotificationScreen(); else -> OriginalMeScreen() }
+                                else -> when (visibleTab) { 0 -> OriginalFollowedScreen(); 1 -> FeedScreen(homeBars.takeIf { visibleTab == tab }); 2 -> NotificationScreen(); else -> OriginalMeScreen() }
                             }
                         }
                         }
@@ -193,7 +194,7 @@ fun LurkApp(incoming: String?, consumeIncoming: () -> Unit) {
                         }
                         }
                         }
-                        if (stack.isEmpty() && model.store.bool("key_use_floating_nav_bar", true)) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).then(if (model.store.bool("key_use_liquid_glass_effect")) Modifier else Modifier.navigationBarsPadding())) { OriginalNavigation(tab, dark, selectTab) }
+                        if (stack.isEmpty() && model.store.bool("key_use_floating_nav_bar", true)) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).readingSlide(homeBars, top = false).then(if (model.store.bool("key_use_liquid_glass_effect")) Modifier else Modifier.navigationBarsPadding())) { OriginalNavigation(tab, dark, selectTab) }
                     }
                 }
                 bottomNotice?.let { text -> Box(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) { Text(text, Modifier.fillMaxWidth().background(Color(0xFF323232), RoundedCornerShape(16.dp)).semantics { liveRegion = LiveRegionMode.Polite }.padding(16.dp), color = Color.White) } }
@@ -217,6 +218,7 @@ fun PageBar(title: String, back: (() -> Unit)? = null, titleSize: androidx.compo
         if (back != null) IconButton(onClick = tapFeedback(back)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") }
     }, actions = actions, windowInsets = WindowInsets.statusBars)
 }
+
 
 
 

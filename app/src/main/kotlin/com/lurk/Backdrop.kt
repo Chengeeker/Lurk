@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawWithCache
@@ -106,17 +107,21 @@ internal fun Modifier.backdrop(blur: Float = 2f, refraction: Float = 0f, refract
 val LocalContentTop = staticCompositionLocalOf { 0.dp }
 val LocalFrostedHeader = staticCompositionLocalOf { false }
 @Composable
-fun FrostedFrame(headerHeight: Dp = 56.dp, header: @Composable () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+internal fun FrostedFrame(headerHeight: Dp = 56.dp, header: @Composable () -> Unit, readingBars: ReadingBars? = null, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val backdrop = rememberBackdrop(); val colors = androidx.compose.material3.MaterialTheme.colorScheme
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalContentTop provides (headerHeight + WindowInsets.statusBars.asPaddingValues().calculateTopPadding())) {
             Column(
-                Modifier.fillMaxSize().backdropSource(backdrop).background(colors.background),
+                Modifier.fillMaxSize().backdropSource(backdrop).background(colors.background).readingScroll(readingBars),
                 content = content,
             )
         }
         CompositionLocalProvider(LocalBackdrop provides backdrop, LocalFrostedHeader provides true) {
-            Box(Modifier.fillMaxWidth().clipToBounds().backdrop(20f).frostedTint(colors.background, colors.outlineVariant)) { header() }
+            val model = LocalState.current
+            val glass = readingHeaderGlass(backdrop.layer, { backdrop.coordinates?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero },
+                colors.background, model.store.bool("key_use_liquid_glass_effect"), model.store.bool("translucentNavigationGlass"))
+            Box(Modifier.fillMaxWidth().readingSlide(readingBars, top = true).clipToBounds()
+                .then(glass ?: Modifier.backdrop(20f).frostedTint(colors.background, colors.outlineVariant))) { header() }
         }
     }
 }
@@ -133,3 +138,4 @@ fun FrostedHeading(content: @Composable ColumnScope.() -> Unit) {
         Column(Modifier.fillMaxWidth().frostedTint(colors.background, colors.outlineVariant), content = content)
     }
 }
+
