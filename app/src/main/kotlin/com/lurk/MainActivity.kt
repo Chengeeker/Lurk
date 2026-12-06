@@ -146,7 +146,7 @@ fun LurkApp(incoming: String?, consumeIncoming: () -> Unit) {
         LocalDensity provides remember(density, scale) { PreferenceDensity(density, scale) }, LocalRippleConfiguration provides null) {
         MaterialTheme(colorScheme = scheme, typography = originalTypography(if (model.store.bool("key_use_custom_font_weight", model.store.int("key_font_weight_index", 1) != 1)) model.store.int("key_font_weight_index", 1) else 1)) {
             CompositionLocalProvider(LocalOriginalCardColor provides (if (dark && model.store.bool("key_is_pure_black_dark")) Color(0xFF121212) else scheme.surfaceContainerLow), LocalDividerColor provides (if (dark && model.store.bool("key_is_pure_black_dark")) Color.White.copy(alpha = .1f) else scheme.outlineVariant.copy(alpha = if (dark) .2f else .3f)), LocalTextStyle provides MaterialTheme.typography.bodyMedium, androidx.compose.foundation.LocalIndication provides NoPressIndication) {
-            val homeBars = rememberReadingBars(tab, stack.isEmpty() && tab == 1)
+            val homeBars = rememberReadingBars(tab, model.store.bool("key_feed_immersion") && stack.isEmpty() && tab == 1)
             Surface(Modifier.fillMaxSize()) {
                 if (!model.ready) Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { CircularProgressIndicator() }
                 else Scaffold(contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal), snackbarHost = { SnackbarHost(snackbar) { data -> Snackbar(data, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), shape = RoundedCornerShape(16.dp), containerColor = Color(0xFF323232), contentColor = Color.White) } }, bottomBar = {

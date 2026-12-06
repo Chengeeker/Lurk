@@ -239,7 +239,7 @@ fun ThreadScreen(tid: String, targetPid: String, back: () -> Unit) {
     val agreement = model.agrees[tid] ?: (item.agreed to (item.agrees.toIntOrNull() ?: 0))
     val ownThread = ownsPost(model.account, author)
     val bookmarked = model.saved().any { it.id == tid }
-    val readingBars = rememberReadingBars(tid, true)
+    val readingBars = rememberReadingBars(tid, model.store.bool("key_feed_immersion"))
     FrostedFrame(readingBars = readingBars, header = {
         CenterAlignedTopAppBar(title = {
             if (forum.s("name").isNotEmpty()) Surface(onClick = tapFeedback { open(Route("forum", forum.s("name"))) }, shape = RoundedCornerShape(50), color = colors.surfaceContainerHighest) {

@@ -179,6 +179,8 @@ fun OriginalAppearance(back: () -> Unit) {
             Spacer(Modifier.height(16.dp))
             AppearanceSection("屏幕显示") { SettingsRow("屏幕帧率设置", Icons.Rounded.Speed) { open(Route("settings", "display")) } }
             Spacer(Modifier.height(16.dp))
+            AppearanceSection("手势与动效") { OriginalSwitch("时间线沉浸模式", "key_feed_immersion", Icons.Rounded.Swipe, subtitle = "向下浏览时收起顶栏和底栏，反向滑动时恢复") }
+            Spacer(Modifier.height(16.dp))
             AppearanceSection("触感与震动") { OriginalSwitch("触感与震动反馈", "key_enable_haptics", Icons.Rounded.Vibration, true) }
         }
     }
