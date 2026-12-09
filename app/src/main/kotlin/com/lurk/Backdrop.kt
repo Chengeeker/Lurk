@@ -107,7 +107,8 @@ internal fun Modifier.backdrop(blur: Float = 2f, refraction: Float = 0f, refract
 val LocalContentTop = staticCompositionLocalOf { 0.dp }
 val LocalFrostedHeader = staticCompositionLocalOf { false }
 @Composable
-internal fun FrostedFrame(headerHeight: Dp = 56.dp, header: @Composable () -> Unit, readingBars: ReadingBars? = null, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+internal fun FrostedFrame(headerHeight: Dp = 56.dp, header: @Composable () -> Unit, readingBars: ReadingBars? = null,
+    showDividerOnGlass: Boolean = false, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val backdrop = rememberBackdrop(); val colors = androidx.compose.material3.MaterialTheme.colorScheme
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalContentTop provides (headerHeight + WindowInsets.statusBars.asPaddingValues().calculateTopPadding())) {
@@ -120,14 +121,23 @@ internal fun FrostedFrame(headerHeight: Dp = 56.dp, header: @Composable () -> Un
             val model = LocalState.current
             val glass = readingHeaderGlass(backdrop.layer, { backdrop.coordinates?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero },
                 colors.background, model.store.bool("key_use_liquid_glass_effect"), model.store.bool("translucentNavigationGlass"))
-            Box(Modifier.fillMaxWidth().readingSlide(readingBars, top = true).clipToBounds()
-                .then(glass ?: Modifier.backdrop(20f).frostedTint(colors.background, colors.outlineVariant))) { header() }
+            val headerMaterial = if (glass == null) {
+                Modifier.backdrop(20f).frostedTint(colors.background, colors.outlineVariant)
+            } else if (showDividerOnGlass) {
+                Modifier.frostedDivider(colors.outlineVariant).then(glass)
+            } else glass
+            Box(Modifier.fillMaxWidth().readingSlide(readingBars, top = true).clipToBounds().then(headerMaterial)) { header() }
         }
     }
 }
 fun Modifier.frostedTint(surface: Color, border: Color) = drawWithContent {
     drawRect(surface.copy(alpha = .45f)); drawRect(Brush.verticalGradient(listOf(surface.copy(alpha = .95f), Color.Transparent)))
-    drawContent(); drawLine(border.copy(alpha = .24f), Offset(0f, size.height), Offset(size.width, size.height), .5f * density)
+    drawContent()
+}.frostedDivider(border)
+
+private fun Modifier.frostedDivider(border: Color) = drawWithContent {
+    drawContent()
+    drawLine(border.copy(alpha = .24f), Offset(0f, size.height), Offset(size.width, size.height), .5f * density)
 }
 
 

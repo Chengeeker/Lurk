@@ -37,10 +37,9 @@ class GalleryTransitionTest {
             assertEquals(1f - flippedHero, galleryHeroProgress(t), .001f)
             assertEquals(1f - routeReverse.transform(routeValue), routePopEasing.transform(t), .001f)
         }
-        assertEquals(0f, galleryBackdropAlpha(0f, 0f))
-        assertEquals(.5f, galleryBackdropAlpha(1f, .5f))
-        assertEquals(1f, galleryBackdropAlpha(1f, 0f))
-        assertTrue(galleryBackdropAlpha(.5f, 0f) > .8f)
+        assertEquals(0f, galleryBackdropAlpha(0f))
+        assertEquals(1f, galleryBackdropAlpha(1f))
+        assertTrue(galleryBackdropAlpha(.5f) > .8f)
     }
 
     @Test fun zoomedPanStaysInsideTheActualImageAndFlingSettles() {

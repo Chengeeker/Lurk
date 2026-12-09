@@ -109,7 +109,6 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
     var currentVideo by remember { mutableStateOf(media[initial].video) }
     val motion = remember(scope) { GalleryOpeningMotion(scope) }
     val returning = motion.returning
-    var slide by remember { mutableFloatStateOf(0f) }
     val openingFinished by remember { derivedStateOf { motion.position == 1f } }
     val pageDirection = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     val currentControls by rememberUpdatedState(controls)
@@ -145,7 +144,7 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
                     ?: Size(bitmap.width.toFloat(), bitmap.height.toFloat())
                 val screen = Rect(Offset.Zero, bounds.size)
                 val pageOffset = pager.currentPageOffsetFraction
-                val start = visibleGalleryGeometry(frame.second, screen, slide - pageDirection * pageOffset * screen.width)
+                val start = visibleGalleryGeometry(frame.second, screen, -pageDirection * pageOffset * screen.width)
                 returnFlight = ImageFlight(bitmap, start,
                     ImageGeometry(viewport, fittedImagePlane(viewport, targetPixels, target.crop), target.radius),
                     (thumbnail as? android.graphics.drawable.BitmapDrawable)?.bitmap)
@@ -171,11 +170,8 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
             returnFlight = null
             val target = pendingFlightPage
             try {
-                coroutineScope {
-                    if (slide != 0f) launch { animate(slide, 0f, animationSpec = tween(200)) { value, _ -> slide = value } }
-                    if (target != null) pager.animateScrollToPage(target)
-                    else if (pager.currentPageOffsetFraction != 0f) pager.animateScrollToPage(pager.currentPage)
-                }
+                if (target != null) pager.animateScrollToPage(target)
+                else if (pager.currentPageOffsetFraction != 0f) pager.animateScrollToPage(pager.currentPage)
             } finally {
                 if (target != null && pendingFlightPage == target) pendingFlightPage = null
             }
@@ -278,9 +274,15 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
                 else registry.reveal(hidingOwner)
             }
             Box(Modifier.fillMaxSize().graphicsLayer {
-                alpha = galleryBackdropAlpha(motion.position, abs(slide) / (size.width / 2f).coerceAtLeast(1f))
+                alpha = galleryBackdropAlpha(motion.position)
             }.background(Color.Black))
-            if ((playerMounted || openingFinished) && !(returning && media[pager.currentPage].isVideo)) HorizontalPager(pager, userScrollEnabled = !zoomed && !fullscreen && !returning && !opening && !thumbDragging, beyondViewportPageCount = 0, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (showHero) 0f else motion.position; translationX = slide }.backdropSource(backdrop)) { index ->
+            if ((playerMounted || openingFinished) && !(returning && media[pager.currentPage].isVideo)) HorizontalPager(
+                state = pager,
+                userScrollEnabled = media.size > 1 && !zoomed && !fullscreen && !returning && !opening && !thumbDragging,
+                beyondViewportPageCount = 0,
+                overscrollEffect = null,
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (showHero) 0f else motion.position }.backdropSource(backdrop),
+            ) { index ->
                 val item = media[index]
                 if (item.isVideo && settlement.readyPage == index && !opening && !returning) CompositionLocalProvider(LocalBackdrop provides null) {
                     VideoPlayer(item, item.fromThreadPreview && media.count { it.isVideo } == 1,
@@ -333,7 +335,6 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
                             zoomJob?.cancel()
                             val start = down.position
                             val tracker = VelocityTracker().apply { addPosition(down.uptimeMillis, start) }
-                            var draggingOut = false
                             var panned = false
                             var pinched = false
                             var released = false

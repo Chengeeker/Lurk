@@ -34,7 +34,8 @@ fun OriginalTabs(selected: Int, count: Int, onSelected: (Int) -> Unit, content: 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OriginalTabBar(selected: Int, labels: List<String>, onSelect: (Int) -> Unit,
-                   selectedStyle: TextStyle = MaterialTheme.typography.titleSmall, unselectedStyle: TextStyle = selectedStyle) {
+                   selectedStyle: TextStyle = MaterialTheme.typography.titleSmall, unselectedStyle: TextStyle = selectedStyle,
+                   showDivider: Boolean = true) {
     val colors = MaterialTheme.colorScheme
     val textWidth = with(LocalDensity.current) { rememberTextMeasurer().measure(labels[selected], selectedStyle).size.width.toDp() }.coerceAtLeast(24.dp)
     TabRow(selected, containerColor = Color.Transparent, contentColor = colors.primary,

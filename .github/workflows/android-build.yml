@@ -2,7 +2,7 @@ name: Build Android ARM64
 
 on:
   push:
-    branches: [main, codex/reading-immersion]
+    branches: [main, codex/reading-immersion, codex/gallery-hard-edge]
   workflow_dispatch:
 
 permissions:
@@ -25,7 +25,7 @@ jobs:
         with:
           packages: 'platforms;android-37.2 build-tools;37.0.0'
       - name: Build, lint, and test the gallery
-        run: bash ./gradlew --no-daemon -PciUnsignedRelease=true :app:lintVitalRelease :app:assembleRelease :app:testDebugUnitTest --tests '*GallerySettlementTest'
+        run: bash ./gradlew --no-daemon -PciUnsignedRelease=true :app:lintVitalRelease :app:assembleRelease :app:testDebugUnitTest --tests '*GallerySettlementTest' --tests '*GalleryTransitionTest' --tests '*GalleryEdgeTest'
       - name: Verify and stage the ARM64 APK
         run: |
           apk=app/build/outputs/apk/release/app-release-unsigned.apk
