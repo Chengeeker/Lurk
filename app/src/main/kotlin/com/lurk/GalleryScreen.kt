@@ -338,34 +338,23 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
                             var panned = false
                             var pinched = false
                             var released = false
-                            try {
-                                do {
-                                    val event = awaitPointerEvent(); val multi = event.changes.count { it.pressed } > 1; val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                    tracker.addPosition(change.uptimeMillis, change.position)
-                                    released = event.changes.none { it.pressed }
-                                    if (released) break
-                                    if (multi || scale > 1f) {
-                                        zoomJob?.cancel(); val zoom = event.calculateZoom(); val pan = event.calculatePan(); val old = scale
-                                        pinched = pinched || multi
-                                        panned = panned || (change.position - start).getDistance() > viewConfiguration.touchSlop
-                                        scale = (scale * zoom).coerceIn(1f, 8f)
-                                        val center = event.calculateCentroid(useCurrent = true) - Offset(size.width / 2f, size.height / 2f)
-                                        offset = boundedImagePan((offset - center) * (scale / old) + center + pan, currentPlane ?: viewport, viewport, scale)
-                                        if (pager.currentPage == index) zoomed = scale > 1f
-                                        event.changes.forEach { it.consume() }
-                                    } else {
-                                        val diff = change.position - start
-                                        if (!draggingOut && abs(diff.x) > viewConfiguration.touchSlop && abs(diff.x) > abs(diff.y) && ((index == 0 && diff.x > 0) || (index == media.lastIndex && diff.x < 0))) draggingOut = true
-                                        if (draggingOut) { slide = diff.x; change.consume() }
-                                    }
-                                } while (event.changes.any { it.pressed })
-                            } finally {
-                                if (draggingOut) {
-                                    if (released && abs(slide) > size.width * .22f) dismiss()
-                                    else scope.launch { animate(slide, 0f, animationSpec = tween(200)) { value, _ -> slide = value } }
+                            do {
+                                val event = awaitPointerEvent(); val multi = event.changes.count { it.pressed } > 1; val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                tracker.addPosition(change.uptimeMillis, change.position)
+                                released = event.changes.none { it.pressed }
+                                if (released) break
+                                if (multi || scale > 1f) {
+                                    zoomJob?.cancel(); val zoom = event.calculateZoom(); val pan = event.calculatePan(); val old = scale
+                                    pinched = pinched || multi
+                                    panned = panned || (change.position - start).getDistance() > viewConfiguration.touchSlop
+                                    scale = (scale * zoom).coerceIn(1f, 8f)
+                                    val center = event.calculateCentroid(useCurrent = true) - Offset(size.width / 2f, size.height / 2f)
+                                    offset = boundedImagePan((offset - center) * (scale / old) + center + pan, currentPlane ?: viewport, viewport, scale)
+                                    if (pager.currentPage == index) zoomed = scale > 1f
+                                    event.changes.forEach { it.consume() }
                                 }
-                            }
-                            if (released && panned && !pinched && !draggingOut && scale > 1f) {
+                            } while (event.changes.any { it.pressed })
+                            if (released && panned && !pinched && scale > 1f) {
                                 val velocity = tracker.calculateVelocity()
                                 val direction = Offset(velocity.x, velocity.y)
                                 val speed = direction.getDistance()

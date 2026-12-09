@@ -119,7 +119,7 @@ fun NotificationScreen() {
     Column {
         FrostedHeading {
         PageBar("消息通知", titleSize = 17.sp, titleWeight = FontWeight.Bold)
-        OriginalTabBar(tab, listOf("回复我的", "@提到我的"), { tab = it })
+        OriginalTabBar(tab, listOf("回复我的", "@提到我的"), { tab = it }, showDivider = false)
         }
         OriginalTabs(tab, 2, { tab = it }) { tab -> key(tab) { PagedContent(identity = tab, emptyMessage = if (tab == 0) "暂无回复消息" else "暂无@消息", topPadding = 6,
             emptyState = { loading, error, retry -> NotificationEmptyState(if (tab == 0) "暂无回复消息" else "暂无@消息", loading, error, retry) }, load = { page ->

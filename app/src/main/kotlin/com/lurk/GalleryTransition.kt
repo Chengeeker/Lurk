@@ -18,8 +18,7 @@ internal data class ImageFlight(val bitmap: Bitmap, val from: ImageGeometry, val
 
 private val galleryBarrierEasing = CubicBezierEasing(.25f, .1f, .25f, 1f)
 
-internal fun galleryBackdropAlpha(routeAlpha: Float, dragFraction: Float): Float {
-    if (dragFraction != 0f) return routeAlpha * (1f - dragFraction).coerceAtLeast(0f)
+internal fun galleryBackdropAlpha(routeAlpha: Float): Float {
     val barrierAlpha = galleryBarrierEasing.transform(routeAlpha)
     return routeAlpha + barrierAlpha * (1f - routeAlpha)
 }

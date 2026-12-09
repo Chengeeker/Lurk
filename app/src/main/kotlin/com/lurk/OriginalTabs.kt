@@ -39,6 +39,7 @@ fun OriginalTabBar(selected: Int, labels: List<String>, onSelect: (Int) -> Unit,
     val colors = MaterialTheme.colorScheme
     val textWidth = with(LocalDensity.current) { rememberTextMeasurer().measure(labels[selected], selectedStyle).size.width.toDp() }.coerceAtLeast(24.dp)
     TabRow(selected, containerColor = Color.Transparent, contentColor = colors.primary,
+        divider = { if (showDivider) HorizontalDivider() },
         indicator = { tabs -> Box(Modifier.tabIndicatorOffset(tabs[selected]).wrapContentWidth(Alignment.CenterHorizontally).width(textWidth).height(3.dp).background(colors.primary, RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))) }) {
         labels.forEachIndexed { index, label -> Tab(index == selected, tapFeedback { onSelect(index) }, selectedContentColor = colors.primary, unselectedContentColor = colors.onSurfaceVariant,
             text = { Text(label, style = if (index == selected) selectedStyle else unselectedStyle) }) }
