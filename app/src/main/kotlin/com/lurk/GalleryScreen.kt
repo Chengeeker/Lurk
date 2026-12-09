@@ -278,7 +278,7 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
             }.background(Color.Black))
             if ((playerMounted || openingFinished) && !(returning && media[pager.currentPage].isVideo)) HorizontalPager(
                 state = pager,
-                userScrollEnabled = media.size > 1 && !zoomed && !fullscreen && !returning && !opening && !thumbDragging,
+                userScrollEnabled = !zoomed && !fullscreen && !returning && !opening && !thumbDragging,
                 beyondViewportPageCount = 0,
                 overscrollEffect = null,
                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (showHero) 0f else motion.position }.backdropSource(backdrop),
