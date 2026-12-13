@@ -79,7 +79,7 @@ fun ForumScreen(name: String, back: () -> Unit) {
             } }
         })
     }) {
-        PagedContent(identity = "forumThreads", listState = rememberPostListState(), reloadKey = "$sort:$selectedTab", emptyMessage = "本板块暂无帖子", bottomPadding = 40, load = { page ->
+        PagedContent(identity = "forumThreads", reloadKey = "$sort:$selectedTab", emptyMessage = "本板块暂无帖子", bottomPadding = 40, load = { page ->
             val data = model.api.forum(name, page, sort, tabs.getOrNull(selectedTab), forum.s("id"))
             if (page == 1 && data.has("forum")) {
                 forum = data.obj("forum"); model.observeForum(Forum.parse(JSONObject(forum.toString()).put("name", name)))
