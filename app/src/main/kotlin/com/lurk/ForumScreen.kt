@@ -72,7 +72,7 @@ fun ForumScreen(name: String, back: () -> Unit) {
     FrostedFrame(header = {
         PageBar("${name.removeSuffix("吧")}吧", back, titleSize = 17.sp, titleWeight = FontWeight.Bold, actions = {
             IconButton(onClick = tapFeedback { open(Route("search", name)) }) { Icon(Icons.Rounded.Search, "吧内搜索") }
-            Box { IconButton(onClick = tapFeedback { menu = true }) { Icon(Icons.Rounded.MoreVert, "更多") }; DropdownMenu(menu, { menu = false }) {
+            Box { IconButton(onClick = tapFeedback { menu = true }) { Icon(Icons.Rounded.MoreVert, "更多") }; PostDropdownMenu(menu, { menu = false }, model.store) {
                 DropdownMenuItem(text = { Text("发帖") }, leadingIcon = { Icon(Icons.Rounded.PostAdd, null) }, onClick = tapFeedback { menu = false; if (model.account == null) model.message("请先登录百度账号") else open(Route("compose", name, forum.s("id"))) })
                 DropdownMenuItem(text = { Text("分享") }, leadingIcon = { Icon(Icons.Outlined.Share, null) }, onClick = tapFeedback { menu = false; (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("贴吧链接", "https://tieba.baidu.com/f?kw=${java.net.URLEncoder.encode(name, "UTF-8")}")); model.message("已复制贴吧链接") })
                 DropdownMenuItem(text = { Text("取消关注") }, leadingIcon = { Icon(Icons.Outlined.PersonRemove, null) }, onClick = tapFeedback { menu = false; if (followed) unfollow = true else model.message("尚未关注该贴吧") })

@@ -317,7 +317,7 @@ fun ThreadScreen(tid: String, targetPid: String, back: () -> Unit) {
         }, dismissButton = if (!selecting) { { TextButton(onClick = tapFeedback { selecting = true }) { Text("自由复制") } } } else null,
             confirmButton = { TextButton(onClick = tapFeedback { if (!selecting) { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("正文", body)); model.message("已复制到剪贴板") }; copyBody = false }) { Text(if (selecting) "关闭" else "复制全文") } })
     }
-    actions?.let { post -> PostActions(post, ownsPost(model.account, Author.parse(post.obj("author"))) || ownThread, false, { actions = null }, { floor = post }, { delete = post }) }
+    actions?.let { post -> PostActions(post, ownsPost(model.account, Author.parse(post.obj("author"))) || ownThread, false, { actions = null }, { floor = post }, { delete = post }, backdrop) }
     floor?.let { post -> FloorSheet(tid, forum, post, ownThread) { floor = null } }
     delete?.let { post -> val main = post.s("floor") == "1"; DeleteConfirmation(if (main) "删除贴子" else "删除评论", if (main) "确定要删除这篇贴子吗？删除后将无法恢复。" else "确定要删除这条回复吗？删除后将无法恢复。", { delete = null }) { model.action { api, _ -> api.deletePost(tid, post.s("id"), forum, main); delete = null; if (main) back() else refresh++ } } }
 }
@@ -371,9 +371,9 @@ fun CommentFloor(tid: String, post: JSONObject, authorId: String, previewImages:
 }
 
 @Composable
-fun PostActions(post: JSONObject, canDelete: Boolean, sub: Boolean, dismiss: () -> Unit, reply: () -> Unit, delete: () -> Unit) {
-    val model = LocalState.current; val context = LocalContext.current; val colors = MaterialTheme.colorScheme
-    ModalBottomSheet(sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), onDismissRequest = dismiss, dragHandle = null, containerColor = colors.surface, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+fun PostActions(post: JSONObject, canDelete: Boolean, sub: Boolean, dismiss: () -> Unit, reply: () -> Unit, delete: () -> Unit, backdrop: BackdropSource?) {
+    val store = LocalState.current.store; val context = LocalContext.current; val colors = MaterialTheme.colorScheme
+    CompactMenuSheet(dismiss, store, backdrop, colors.surface) {
         Spacer(Modifier.height(8.dp))
         Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp).background(colors.outlineVariant.copy(alpha = .5f), RoundedCornerShape(2.dp)))
         Spacer(Modifier.height(12.dp))
@@ -415,9 +415,12 @@ fun FloorSheet(tid: String, forum: JSONObject, post: JSONObject, ownThread: Bool
     var gallery by remember { mutableStateOf<Pair<List<Media>, Int>?>(null) }
     val galleryBack = remember { arrayOfNulls<() -> Unit>(1) }
     val page = remember { PageSession() }
+    // The replies live in their own dialog. Record its content only while a reply menu needs it.
+    val replyBackdrop = if (actions != null && model.store.bool("key_use_liquid_glass_effect")) rememberBackdrop() else null
     ModalBottomSheet(sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), onDismissRequest = dismiss, dragHandle = null, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), containerColor = colors.surface) {
         CompositionLocalProvider(LocalPage provides page) {
-            Column(Modifier.fillMaxHeight(.82f)) {
+            val capture = if (replyBackdrop != null) Modifier.backdropSource(replyBackdrop).background(colors.surface) else Modifier
+            Column(Modifier.fillMaxHeight(.82f).then(capture)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Text("${post.s("floor")} 楼的回复 ($count)", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold); IconButton(onClick = tapFeedback(dismiss)) { Icon(Icons.Rounded.Close, "关闭") } }
                 OriginalDivider()
                 Box(Modifier.weight(1f)) { key(refresh) { PagedContent(identity = refresh, bottomPadding = 16, emptyMessage = "暂无更多楼中楼回复", load = { number ->
@@ -451,7 +454,7 @@ fun FloorSheet(tid: String, forum: JSONObject, post: JSONObject, ownThread: Bool
     gallery?.let { (items, index) -> GalleryDialog(onBack = { galleryBack[0]?.invoke() }) {
         GalleryScreen(items, index, onBackReady = { galleryBack[0] = it }) { galleryBack[0] = null; gallery = null }
     } }
-    actions?.let { row -> PostActions(row, ownThread || ownsPost(model.account, Author.parse(row.obj("author"))), true, { actions = null }, { target = row }, { delete = row }) }
+    actions?.let { row -> PostActions(row, ownThread || ownsPost(model.account, Author.parse(row.obj("author"))), true, { actions = null }, { target = row }, { delete = row }, replyBackdrop) }
     delete?.let { row -> DeleteConfirmation("删除回复", "确定要删除这条楼中楼回复吗？删除后将无法恢复。", { delete = null }) { model.action { api, _ -> api.deletePost(tid, row.s("id"), forum); delete = null; refresh++ } } }
 }
 

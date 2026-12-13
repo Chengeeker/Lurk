@@ -108,4 +108,81 @@ class PostMenuGlassTest {
         }
         assertEquals(3, taps)
     }
+
+    @Test fun forumPopupKeepsRowsVisibleAcrossStyleChangesAndReopen() {
+        activity.setup()
+        val store = AppStore(compose.activity)
+        var visible by mutableStateOf(false)
+        var taps = 0
+        compose.setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                val source = rememberBackdrop()
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().backdropSource(source).background(androidx.compose.ui.graphics.Color(0xFF18365C)))
+                    CompositionLocalProvider(LocalBackdrop provides source) {
+                        Box(Modifier.align(androidx.compose.ui.Alignment.TopEnd).size(48.dp)) {
+                            PostDropdownMenu(visible, { visible = false }, store) {
+                                DropdownMenuItem(text = { Text("Post") }, onClick = { visible = false })
+                                DropdownMenuItem(text = { Text("Share") }, onClick = { taps++; visible = false })
+                                DropdownMenuItem(text = { Text("Unfollow") }, onClick = { visible = false })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (style in listOf(1, 2, 0)) {
+            compose.runOnIdle {
+                store.putAll(mapOf("key_use_liquid_glass_effect" to (style != 0), "translucentNavigationGlass" to (style == 1)))
+                visible = true
+            }
+            checkWindow("Share", false)
+            compose.onNodeWithText("Unfollow").assertIsDisplayed()
+            compose.onNodeWithText("Share").performTouchInput { click() }
+            compose.onNodeWithText("Share").assertDoesNotExist()
+        }
+        assertEquals(3, taps)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test fun replyActionsUseTheOpenReplyWindowAndLeaveItIntactOnDismiss() {
+        activity.setup()
+        val store = AppStore(compose.activity)
+        var visible by mutableStateOf(false)
+        var captures = 0
+        compose.setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                val source = if (visible && store.bool("key_use_liquid_glass_effect")) rememberBackdrop() else null
+                ModalBottomSheet(onDismissRequest = {}, dragHandle = null,
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+                    val capture = if (source != null) Modifier.backdropSource(source).drawWithContent {
+                        captures++
+                        drawContent()
+                    } else Modifier
+                    Column(Modifier.fillMaxWidth().fillMaxHeight(.82f).then(capture)) {
+                        Text("Replies", Modifier.fillMaxWidth().padding(16.dp))
+                    }
+                }
+                if (visible) CompactMenuSheet({ visible = false }, store, source) {
+                    Text("Reply", Modifier.fillMaxWidth().clickable { visible = false }.padding(16.dp))
+                    Text("Copy text", Modifier.fillMaxWidth().padding(16.dp))
+                }
+            }
+        }
+        compose.onNodeWithText("Replies").assertIsDisplayed()
+        for (style in listOf(1, 2, 0)) {
+            compose.runOnIdle {
+                captures = 0
+                store.putAll(mapOf("key_use_liquid_glass_effect" to (style != 0), "translucentNavigationGlass" to (style == 1)))
+                visible = true
+            }
+            // Record the independent reply window before drawing the menu on top of it.
+            checkWindow("Replies", false)
+            checkWindow("Reply", true)
+            compose.runOnIdle { assertEquals(style != 0, captures > 0) }
+            compose.onNodeWithText("Reply").performTouchInput { click() }
+            compose.onNodeWithText("Reply").assertDoesNotExist()
+            compose.onNodeWithText("Replies").assertIsDisplayed()
+        }
+    }
 }

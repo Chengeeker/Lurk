@@ -44,12 +44,13 @@ import kotlinx.coroutines.withContext
 private class PostMenuSource(
     val layer: GraphicsLayer,
     val background: Color,
+    val screenOrigin: Offset?,
     val host: () -> LayoutCoordinates?,
 ) : KyantBackdrop {
     override val isCoordinatesDependent = true
 
     fun offset(menu: LayoutCoordinates?): Offset {
-        val page = host()?.takeIf { it.isAttached }?.positionOnScreen() ?: return Offset.Unspecified
+        val page = screenOrigin ?: host()?.takeIf { it.isAttached }?.positionOnScreen() ?: return Offset.Unspecified
         val window = menu?.takeIf { it.isAttached }?.positionOnScreen() ?: return Offset.Unspecified
         return if (page.isSpecified && window.isSpecified) page - window else Offset.Unspecified
     }
@@ -70,12 +71,13 @@ internal fun postMenuGlass(
     shape: Shape,
     layer: GraphicsLayer?,
     translucent: Boolean,
+    screenOrigin: Offset? = null,
     host: () -> LayoutCoordinates?,
 ): Modifier? {
     if (layer == null) return null
     val colors = MaterialTheme.colorScheme
     val currentHost by rememberUpdatedState(host)
-    val source = remember(layer, colors.background) { PostMenuSource(layer, colors.background) { currentHost() } }
+    val source = remember(layer, colors.background, screenOrigin) { PostMenuSource(layer, colors.background, screenOrigin) { currentHost() } }
     val tint = (if (colors.surface.luminance() < .5f) Color.Black else Color.White)
         .copy(alpha = if (translucent) .56f else .76f)
     val radius = if (translucent) 6.dp else 2.dp
@@ -225,6 +227,58 @@ internal fun PostMenuSheet(
                     }.minimumInteractiveComponentSize(),
                 contentAlignment = Alignment.Center,
             ) { BottomSheetDefaults.DragHandle() }
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), content = content)
+        }
+    }
+}
+
+@Composable
+internal fun PostDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    store: AppStore,
+    browser: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    // Resolve the nearest page before crossing the popup window. The popup materializes
+    // its modifier only while visible, including the exit transition.
+    val enabled = store.bool("key_use_liquid_glass_effect")
+    val source = if (enabled && !browser) LocalBackdrop.current else null
+    val snapshot = rememberBrowserMenuSnapshot(enabled && browser && expanded)
+    val shape = RoundedCornerShape(12.dp)
+    val layer = snapshot?.layer ?: source?.layer
+    val glass = if (layer == null) null else Modifier.composed {
+        postMenuGlass(shape, layer, store.bool("translucentNavigationGlass"), snapshot?.screenOrigin) { source?.coordinates }
+            ?: Modifier
+    }
+    DropdownMenu(
+        expanded, onDismissRequest, modifier = glass ?: Modifier,
+        shape = if (glass == null) MenuDefaults.shape else shape,
+        containerColor = if (glass == null) MenuDefaults.containerColor else Color.Transparent,
+        shadowElevation = if (glass == null) MenuDefaults.ShadowElevation else 0.dp, content = content,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun CompactMenuSheet(
+    onDismissRequest: () -> Unit,
+    store: AppStore,
+    source: BackdropSource? = LocalBackdrop.current,
+    solidColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    val layer = source?.layer?.takeIf { store.bool("key_use_liquid_glass_effect") }
+    val glass = postMenuGlass(shape, layer, store.bool("translucentNavigationGlass")) { source?.coordinates }
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = shape, containerColor = if (glass == null) solidColor else Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        dragHandle = null, contentWindowInsets = { WindowInsets(0) },
+    ) {
+        // Both compact menus have their own handle. Keep it and the inset inside the sliding glass.
+        Column((glass ?: Modifier).fillMaxWidth().windowInsetsPadding(BottomSheetDefaults.windowInsets)) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), content = content)
         }
     }

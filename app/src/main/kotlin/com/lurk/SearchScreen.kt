@@ -139,7 +139,7 @@ fun SearchScreen(forum: String, back: () -> Unit, initial: String = "") {
         }
     }
     }
-    if (sorts) ModalBottomSheet(sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), onDismissRequest = { sorts = false }, dragHandle = null, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)) {
+    if (sorts) CompactMenuSheet({ sorts = false }, model.store) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
             Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp).background(colors.outline.copy(alpha = .3f), RoundedCornerShape(2.dp))); Spacer(Modifier.height(14.dp))
             Text("搜帖排序方式", fontSize = 16.sp, fontWeight = FontWeight.Bold); Spacer(Modifier.height(12.dp))
