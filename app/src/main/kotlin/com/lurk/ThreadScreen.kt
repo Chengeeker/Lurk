@@ -372,8 +372,8 @@ fun CommentFloor(tid: String, post: JSONObject, authorId: String, previewImages:
 
 @Composable
 fun PostActions(post: JSONObject, canDelete: Boolean, sub: Boolean, dismiss: () -> Unit, reply: () -> Unit, delete: () -> Unit, backdrop: BackdropSource?) {
-    val store = LocalState.current.store; val context = LocalContext.current; val colors = MaterialTheme.colorScheme
-    CompactMenuSheet(dismiss, store, backdrop, colors.surface) {
+    val model = LocalState.current; val context = LocalContext.current; val colors = MaterialTheme.colorScheme
+    CompactMenuSheet(dismiss, model.store, backdrop, colors.surface) {
         Spacer(Modifier.height(8.dp))
         Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp).background(colors.outlineVariant.copy(alpha = .5f), RoundedCornerShape(2.dp)))
         Spacer(Modifier.height(12.dp))
