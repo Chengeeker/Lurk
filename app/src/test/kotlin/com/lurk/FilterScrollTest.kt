@@ -32,7 +32,7 @@ class FilterScrollTest {
             CompositionLocalProvider(LocalPage provides session) {
                 MaterialTheme {
                     Box(Modifier.size(320.dp, 400.dp)) {
-                        PagedContent(identity = "comments", reloadKey = selected, targetId = "target", load = {
+                        PagedContent(identity = "comments", listState = rememberPostListState(), reloadKey = selected, targetId = "target", load = {
                             List(20) { org.json.JSONObject().put("id", if (selected == 1 && it == 10) "target" else "$it") } to false
                         }, header = {
                             Column {

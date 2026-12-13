@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.InlineTextContent
@@ -197,6 +198,14 @@ fun RowScope.CardAction(icon: ImageVector, title: String, color: Color, click: (
     Row(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).feedbackClickable(onClick = click).padding(vertical = 6.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) { Icon(icon, title, Modifier.size(17.dp), tint = color); Spacer(Modifier.width(6.dp)); Text(title, fontSize = 12.5.sp, color = color) }
 }
 
+// Bound off-screen work for tall post cards. Keep the standard decay and list state saver.
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun rememberPostListState(): LazyListState {
+    val window = remember { LazyLayoutCacheWindow(ahead = 64.dp, behind = 32.dp) }
+    return rememberLazyListState(cacheWindow = window)
+}
+
 fun relativeTime(raw: String): String {
     val timestamp = raw.toLongOrNull()?.takeIf { it > 0 } ?: return ""
     val seconds = if (timestamp > 100000000000L) timestamp / 1000 else timestamp
@@ -326,7 +335,7 @@ internal fun FeedScreen(bars: ReadingBars? = null) {
             else if (section == 2) PagedContent(identity = section, topPadding = 8, emptyState = { _, error, retry -> FeedEmptyState(false, error, retry) }, load = {
                 model.api.web("/hottopic/browse/topicList").obj("data").obj("bang_topic").rows("topic_list").mapIndexed { index, topic -> topic.put("rank", index + 1) } to false
             }) { topic -> HotTopic(topic) }
-            else PagedContent(identity = section, topPadding = 4, emptyState = { _, error, retry -> FeedEmptyState(section == 0, error, retry) }, load = { page ->
+            else PagedContent(identity = section, listState = rememberPostListState(), topPadding = 4, emptyState = { _, error, retry -> FeedEmptyState(section == 0, error, retry) }, load = { page ->
                 val api = model.api
                 val threads = if (section == 1) api.threads(api.post("/c/f/excellent/personalized", mapOf("pn" to "$page", "load_type" to if (page == 1) "1" else "2", "page_thread_count" to "15", "need_forumlist" to "1")))
                 else {
