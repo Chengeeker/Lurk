@@ -119,7 +119,7 @@ fun NotificationScreen() {
     Column {
         FrostedHeading {
         PageBar("消息通知", titleSize = 17.sp, titleWeight = FontWeight.Bold)
-        OriginalTabBar(tab, listOf("回复我的", "@提到我的"), { tab = it }, showDivider = false)
+        OriginalTabBar(tab, listOf("回复我的", "@提到我的"), { tab = it })
         }
         OriginalTabs(tab, 2, { tab = it }) { tab -> key(tab) { PagedContent(identity = tab, emptyMessage = if (tab == 0) "暂无回复消息" else "暂无@消息", topPadding = 6,
             emptyState = { loading, error, retry -> NotificationEmptyState(if (tab == 0) "暂无回复消息" else "暂无@消息", loading, error, retry) }, load = { page ->
@@ -213,7 +213,7 @@ fun BrowserScreen(url: String, login: Boolean, back: () -> Unit, loggedIn: () ->
                 DropdownMenuItem(text = { Text("复制链接") }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null, Modifier.size(18.dp)) }, onClick = tapFeedback { menu = false; (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("链接", currentUrl)); model.message("链接已复制到剪贴板") })
                 DropdownMenuItem(text = { Text("在浏览器中打开") }, leadingIcon = { Icon(Icons.Rounded.OpenInBrowser, null, Modifier.size(18.dp)) }, onClick = tapFeedback { menu = false; runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(currentUrl))) }.onFailure { model.message("没有可用浏览器") } })
             } }
-        }, expandedHeight = 56.dp, windowInsets = WindowInsets.statusBars, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent), modifier = Modifier.frostedTint(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.outlineVariant))
+        }, expandedHeight = 56.dp, windowInsets = WindowInsets.statusBars, colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent), modifier = Modifier.frostedTint(MaterialTheme.colorScheme.background))
         if (failed) Row { Text("网页加载失败", Modifier.padding(12.dp)); TextButton(onClick = tapFeedback { failed = false; view?.reload() }) { Text("重试") } }
         Box(Modifier.weight(1f)) {
         AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx -> WebView(ctx).apply {

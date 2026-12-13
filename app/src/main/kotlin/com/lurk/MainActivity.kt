@@ -214,7 +214,7 @@ fun PageBar(title: String, back: (() -> Unit)? = null, titleSize: androidx.compo
     val goToTop = tapFeedback { page.commands.tryEmit(false) }
     TopAppBar(title = { Text(title, Modifier.padding(start = if (back != null) 8.dp else 0.dp), maxLines = 1, fontSize = titleSize, fontWeight = titleWeight ?: FontWeight(500 + (if (model.store.bool("key_use_custom_font_weight", model.store.int("key_font_weight_index", 1) != 1)) model.store.int("key_font_weight_index", 1) else 1).coerceIn(-2, 4) * 100)) }, expandedHeight = 56.dp,
         colors = TopAppBarDefaults.topAppBarColors(containerColor = if (frosted) Color.Transparent else colors.background),
-        modifier = (if (LocalFrostedHeader.current || !frosted) Modifier else Modifier.frostedTint(colors.background, colors.outlineVariant)).pointerInput(page) { detectTapGestures(onDoubleTap = { if (model.store.bool("key_habit_double_tap_top", true)) goToTop() }) }, navigationIcon = {
+        modifier = (if (LocalFrostedHeader.current || !frosted) Modifier else Modifier.frostedTint(colors.background)).pointerInput(page) { detectTapGestures(onDoubleTap = { if (model.store.bool("key_habit_double_tap_top", true)) goToTop() }) }, navigationIcon = {
         if (back != null) IconButton(onClick = tapFeedback(back)) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回") }
     }, actions = actions, windowInsets = WindowInsets.statusBars)
 }

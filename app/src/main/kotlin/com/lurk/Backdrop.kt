@@ -108,7 +108,7 @@ val LocalContentTop = staticCompositionLocalOf { 0.dp }
 val LocalFrostedHeader = staticCompositionLocalOf { false }
 @Composable
 internal fun FrostedFrame(headerHeight: Dp = 56.dp, header: @Composable () -> Unit, readingBars: ReadingBars? = null,
-    showDividerOnGlass: Boolean = false, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val backdrop = rememberBackdrop(); val colors = androidx.compose.material3.MaterialTheme.colorScheme
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalContentTop provides (headerHeight + WindowInsets.statusBars.asPaddingValues().calculateTopPadding())) {
@@ -121,31 +121,21 @@ internal fun FrostedFrame(headerHeight: Dp = 56.dp, header: @Composable () -> Un
             val model = LocalState.current
             val glass = readingHeaderGlass(backdrop.layer, { backdrop.coordinates?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero },
                 colors.background, model.store.bool("key_use_liquid_glass_effect"), model.store.bool("translucentNavigationGlass"))
-            val headerMaterial = if (glass == null) {
-                Modifier.backdrop(20f).frostedTint(colors.background, colors.outlineVariant)
-            } else if (showDividerOnGlass) {
-                Modifier.frostedDivider(colors.outlineVariant).then(glass)
-            } else glass
+            val headerMaterial = glass ?: Modifier.backdrop(20f).frostedTint(colors.background)
             Box(Modifier.fillMaxWidth().readingSlide(readingBars, top = true).clipToBounds().then(headerMaterial)) { header() }
         }
     }
 }
-fun Modifier.frostedTint(surface: Color, border: Color) = drawWithContent {
+fun Modifier.frostedTint(surface: Color) = drawWithContent {
     drawRect(surface.copy(alpha = .45f)); drawRect(Brush.verticalGradient(listOf(surface.copy(alpha = .95f), Color.Transparent)))
     drawContent()
-}.frostedDivider(border)
-
-private fun Modifier.frostedDivider(border: Color) = drawWithContent {
-    drawContent()
-    drawLine(border.copy(alpha = .24f), Offset(0f, size.height), Offset(size.width, size.height), .5f * density)
 }
-
 
 @Composable
 fun FrostedHeading(content: @Composable ColumnScope.() -> Unit) {
     val colors = androidx.compose.material3.MaterialTheme.colorScheme
     CompositionLocalProvider(LocalFrostedHeader provides true) {
-        Column(Modifier.fillMaxWidth().frostedTint(colors.background, colors.outlineVariant), content = content)
+        Column(Modifier.fillMaxWidth().frostedTint(colors.background), content = content)
     }
 }
 

@@ -49,7 +49,7 @@ fun OriginalFollowedScreen() {
         finally { busy = false }
     }
     Column {
-        TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent), modifier = Modifier.frostedTint(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.outlineVariant), title = { Row(verticalAlignment = Alignment.CenterVertically) {
+        TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent), modifier = Modifier.frostedTint(MaterialTheme.colorScheme.background), title = { Row(verticalAlignment = Alignment.CenterVertically) {
             Text("我的关注", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             IconButton(onClick = tapFeedback { model.setting("key_my_forums_single_column", !single) }, modifier = Modifier.size(36.dp)) {
                 Icon(if (single) Icons.Rounded.GridView else Icons.Outlined.ViewAgenda, if (single) "切换为双列视图" else "切换为单列视图", Modifier.size(20.dp))
