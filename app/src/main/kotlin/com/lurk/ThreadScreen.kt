@@ -296,14 +296,17 @@ fun ThreadScreen(tid: String, targetPid: String, back: () -> Unit) {
     if (compose) ThreadCommentEditor(tid, reply, { reply = it }, { compose = false }) { submitted ->
         model.action { api, _ -> api.reply(tid, forum.s("id"), forum.s("name"), submitted); reply = ""; compose = false; refresh++; model.message("回复成功") }
     }
-    if (menu) ModalBottomSheet(onDismissRequest = { menu = false }, containerColor = colors.surfaceContainerLow, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
-        fun copy(label: String, value: String) { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(label, value)); model.message("已复制到剪贴板"); menu = false }
-        ThreadActionTile(Icons.Rounded.ContentCopy, "复制帖子正文", enabled = first.length() > 0) { menu = false; copyBody = true }
-        ThreadActionTile(Icons.Rounded.Link, "复制帖子链接") { copy("链接", "https://tieba.baidu.com/p/$tid") }
-        ThreadActionTile(if (bookmarked) Icons.Filled.Bookmark else Icons.Rounded.BookmarkBorder, if (bookmarked) "取消收藏" else "收藏帖子", iconColor = if (bookmarked) Color(0xFFFF8200) else colors.onSurfaceVariant) { menu = false; model.bookmark(item) }
-        ThreadActionTile(Icons.Rounded.PersonOutline, "查看用户主页", enabled = author.id.isNotBlank() && author.id != "0") { menu = false; open(Route("profile", author.id)) }
-        if (!ownThread) ThreadActionTile(Icons.Outlined.Block, "屏蔽该用户", enabled = author.id.isNotBlank() && author.id != "0", danger = true) { menu = false; model.setting("key_blocked_users", (model.store.list("key_blocked_users") + author.id).distinct()); model.message("已屏蔽该用户") }
-        Spacer(Modifier.navigationBarsPadding())
+    if (menu) {
+        val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        val glass = postMenuGlass(shape, backdrop?.layer, model.store.bool("translucentNavigationGlass")) { backdrop?.coordinates }
+        PostMenuSheet({ menu = false }, glass, shape) {
+            fun copy(label: String, value: String) { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(label, value)); model.message("已复制到剪贴板"); menu = false }
+            ThreadActionTile(Icons.Rounded.ContentCopy, "复制帖子正文", enabled = first.length() > 0) { menu = false; copyBody = true }
+            ThreadActionTile(Icons.Rounded.Link, "复制帖子链接") { copy("链接", "https://tieba.baidu.com/p/$tid") }
+            ThreadActionTile(if (bookmarked) Icons.Filled.Bookmark else Icons.Rounded.BookmarkBorder, if (bookmarked) "取消收藏" else "收藏帖子", iconColor = if (bookmarked) Color(0xFFFF8200) else colors.onSurfaceVariant) { menu = false; model.bookmark(item) }
+            ThreadActionTile(Icons.Rounded.PersonOutline, "查看用户主页", enabled = author.id.isNotBlank() && author.id != "0") { menu = false; open(Route("profile", author.id)) }
+            if (!ownThread) ThreadActionTile(Icons.Outlined.Block, "屏蔽该用户", enabled = author.id.isNotBlank() && author.id != "0", danger = true) { menu = false; model.setting("key_blocked_users", (model.store.list("key_blocked_users") + author.id).distinct()); model.message("已屏蔽该用户") }
+        }
     }
     if (copyBody) {
         var selecting by remember { mutableStateOf(false) }
