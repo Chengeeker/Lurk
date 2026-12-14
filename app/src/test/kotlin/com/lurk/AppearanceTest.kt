@@ -167,24 +167,53 @@ class AppearanceTest {
         assertEquals(18f * 1.4f * pixelsPerDp, leading("Explicit\nline"), 1f)
     }
 
-    @Test fun classicRefreshShowsCompletionThenReturnsContentToItsOrigin() {
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-mdpi")
+    fun classicRefreshShowsCompletionThenReturnsContentToItsOrigin() {
         var refreshing by mutableStateOf(true)
         var failed by mutableStateOf(false)
+        var calls = 0
         compose.setContent {
             MaterialTheme {
-                OriginalRefreshBox(refreshing, {}, Modifier.size(320.dp, 400.dp), failed) { Text("List content") }
+                CompositionLocalProvider(LocalContentTop provides 56.dp) {
+                    OriginalRefreshBox(refreshing, { calls++; refreshing = true }, Modifier.size(320.dp, 400.dp), failed) {
+                        androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 56.dp)) {
+                            item { Text("List content") }
+                        }
+                    }
+                }
             }
         }
-        compose.onNodeWithText("正在刷新...").assertExists()
+        val list = compose.onNode(hasScrollAction())
+        val row = compose.onNodeWithText("List content")
+        val initial = row.getUnclippedBoundsInRoot().top.value
+        compose.onNodeWithText("正在刷新...").assertDoesNotExist()
         compose.runOnIdle { refreshing = false }
-        compose.onNodeWithText("刷新成功").assertExists()
-        compose.mainClock.advanceTimeBy(1400)
-        compose.waitForIdle()
-        compose.onNodeWithText("刷新成功").assertDoesNotExist()
-        compose.runOnIdle { refreshing = true; failed = true }
-        compose.onNodeWithText("正在刷新...").assertExists()
-        compose.runOnIdle { refreshing = false }
-        compose.onNodeWithText("刷新失败").assertExists()
+        compose.mainClock.autoAdvance = false
+        try {
+            for (failure in listOf(true, false)) {
+                list.performTouchInput {
+                    down(androidx.compose.ui.geometry.Offset(center.x, 80f))
+                    repeat(6) { moveBy(androidx.compose.ui.geometry.Offset(0f, 50f), delayMillis = 24) }
+                    up()
+                }
+                compose.mainClock.advanceTimeBy(600)
+                compose.onNodeWithText("正在刷新...").assertIsDisplayed()
+                assertEquals(initial + 70f, row.getUnclippedBoundsInRoot().top.value, 2f)
+                compose.runOnIdle { failed = failure; refreshing = false }
+                compose.mainClock.advanceTimeBy(250)
+                val result = compose.onNodeWithText(if (failure) "刷新失败" else "刷新成功")
+                assertTrue(result.getUnclippedBoundsInRoot().top.value >= initial)
+                val timestamp = compose.onNodeWithText("最后更新于", substring = true)
+                if (failure) timestamp.assertDoesNotExist() else timestamp.assertIsDisplayed()
+                compose.mainClock.advanceTimeBy(1600)
+                result.assertDoesNotExist()
+                assertEquals(initial, row.getUnclippedBoundsInRoot().top.value, 1f)
+            }
+            assertEquals(2, calls)
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
     }
 
     @Test fun profileAndFloorLevelBadgesRetainTheirDifferentTypography() {

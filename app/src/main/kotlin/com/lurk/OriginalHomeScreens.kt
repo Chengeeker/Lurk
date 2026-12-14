@@ -59,7 +59,8 @@ fun OriginalFollowedScreen() {
                 Icon(Icons.Rounded.AssignmentTurnedIn, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("一键签到", fontWeight = FontWeight.Bold)
             }
         })
-        OriginalRefreshBox(busy && forums.isNotEmpty(), { refresh++ }, Modifier.fillMaxSize(), failed = error != null) {
+        OriginalRefreshBox(busy, { refresh++ }, Modifier.fillMaxSize(), failed = error != null,
+            enabled = model.account != null, resetKey = model.accountGeneration) {
             when {
                 model.account == null -> StateMessage("请先登录以查看关注的吧", Icons.Outlined.Lock)
                 busy && forums.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -126,7 +127,8 @@ fun OriginalMeScreen() {
     val user = model.myProfile.profile.obj("user"); val account = model.account
     Column {
         PageBar("我的", titleWeight = FontWeight.Bold)
-        OriginalRefreshBox(model.myProfile.refreshing, { model.loadMyProfile(manual = true) }, Modifier.weight(1f), failed = model.myProfile.failed) {
+        OriginalRefreshBox(model.myProfile.refreshing, { model.loadMyProfile(manual = true) }, Modifier.weight(1f),
+            failed = model.myProfile.failed, enabled = account != null, resetKey = model.accountGeneration) {
         Column(Modifier.verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 12.dp)) {
             SectionCard {
                 Row(Modifier.fillMaxWidth().feedbackClickable { open(if (account == null) Route("login") else Route("myPosts", account.uid)) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {

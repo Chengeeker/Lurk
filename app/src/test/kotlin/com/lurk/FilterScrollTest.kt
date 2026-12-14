@@ -25,6 +25,92 @@ import org.robolectric.annotation.Config
 class FilterScrollTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-mdpi")
+    fun pagePullKeepsThePaginationFooterIdleAndResetsOnFilterChange() {
+        var filter by mutableIntStateOf(0)
+        val session = PageSession()
+        val result = CompletableDeferred<Pair<List<String>, Boolean>>()
+        var calls = 0
+        compose.setContent {
+            CompositionLocalProvider(LocalPage provides session, LocalContentTop provides 56.dp) {
+                MaterialTheme {
+                    Box(Modifier.size(320.dp, 400.dp)) {
+                        PagedContent(identity = "comments", reloadKey = filter, load = {
+                            if (filter != 0) listOf("Other") to false
+                            else if (++calls == 1) listOf("First") to false
+                            else result.await()
+                        }) { Text(it) }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("First").assertExists()
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNode(hasScrollAction()).performTouchInput {
+                down(androidx.compose.ui.geometry.Offset(center.x, 84f))
+                repeat(6) { moveBy(androidx.compose.ui.geometry.Offset(0f, 50f), delayMillis = 24) }
+                up()
+            }
+            compose.mainClock.advanceTimeBy(600)
+            assertEquals(2, calls)
+            compose.onNodeWithText("正在刷新...").assertIsDisplayed()
+            compose.onNodeWithText("正在加载...").assertDoesNotExist()
+            compose.runOnIdle { androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { filter = 1 } }
+            compose.mainClock.advanceTimeBy(300)
+            compose.onNodeWithText("Other").assertExists()
+            compose.onNodeWithText("正在刷新...").assertDoesNotExist()
+            compose.onNodeWithText("刷新成功").assertDoesNotExist()
+        } finally {
+            result.complete(emptyList<String>() to false)
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-mdpi")
+    fun immediateRefreshResultClearsWithoutRemountingTheList() {
+        val pageKey = mutableStateOf("one")
+        var composed = ""
+        var mounts = 0
+        var requests = 0
+        compose.setContent {
+            MaterialTheme {
+                val page = pageKey.value
+                SideEffect { composed = page }
+                OriginalRefreshBox(false, { requests++ }, Modifier.fillMaxSize(), resetKey = page) {
+                    DisposableEffect(Unit) { mounts++; onDispose {} }
+                    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().testTag("feed")) {
+                        item { Text("First", Modifier.height(120.dp)) }
+                    }
+                }
+            }
+        }
+        fun top() = compose.onNodeWithText("First").getUnclippedBoundsInRoot().top.value
+        val start = top()
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithTag("feed").performTouchInput {
+                down(androidx.compose.ui.geometry.Offset(center.x, 112f))
+                repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(0f, 37f), delayMillis = 24L) }
+                up()
+            }
+            compose.mainClock.advanceTimeBy(480)
+            assertEquals(1, requests)
+            assertEquals(start + 70f, top(), 2f)
+            compose.onNodeWithText("刷新成功").assertIsDisplayed()
+            compose.runOnIdle { androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot { pageKey.value = "two" } }
+            compose.mainClock.advanceTimeBy(240)
+            assertEquals("two", composed)
+            compose.onNodeWithText("刷新成功").assertDoesNotExist()
+            assertEquals(start, top(), 1f)
+            assertEquals(1, mounts)
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
     @Test fun changingCommentFilterDoesNotRepeatInitialTargetNavigation() {
         var selected by mutableIntStateOf(0)
         val session = PageSession()

@@ -222,13 +222,13 @@ fun <T> PagedContent(
     var targetLocated by rememberSaveable(identity) { mutableStateOf(false) }
     var busy by remember(identity, reloadKey) { mutableStateOf(false) }
     var refreshing by remember(identity, reloadKey) { mutableStateOf(false) }
-    var updated by remember(identity, reloadKey) { mutableLongStateOf(System.currentTimeMillis()) }
+    var updated by remember(identity, reloadKey) { mutableLongStateOf(0L) }
     var error by remember(identity, reloadKey) { mutableStateOf<String?>(null) }
     val currentLoad by rememberUpdatedState(load)
-    fun fetch(refresh: Boolean, showPullIndicator: Boolean = true) {
+    fun fetch(refresh: Boolean, fromPull: Boolean = false) {
         if (busy) return
         busy = true
-        refreshing = showPullIndicator && refresh && page > 0
+        refreshing = fromPull
         error = null
         scope.launch {
             try {
@@ -248,7 +248,7 @@ fun <T> PagedContent(
     // Keep rows and scroll anchors mounted until the new filter replaces page one.
     LaunchedEffect(identity, reloadKey) {
         if (loadedKey != reloadKey) targetLocated = true
-        if (page == 0 || loadedKey != reloadKey) fetch(refresh = true, showPullIndicator = false)
+        if (page == 0 || loadedKey != reloadKey) fetch(refresh = true)
     }
     val session = LocalPage.current
     val invalidation = session.invalidation
@@ -269,7 +269,8 @@ fun <T> PagedContent(
             if (index >= 0) { targetLocated = true; listState.animateScrollToItem(index + if (header != null) 1 else 0) }
         }
     }
-    OriginalRefreshBox(isRefreshing = refreshing, onRefresh = { fetch(true) }, modifier = modifier.fillMaxSize(), failed = error != null) {
+    OriginalRefreshBox(isRefreshing = refreshing, onRefresh = { fetch(true, fromPull = true) },
+        modifier = modifier.fillMaxSize(), failed = error != null, enabled = !busy, resetKey = identity to reloadKey) {
     if (header == null && values.isEmpty()) Box(Modifier.fillMaxSize().padding(top = LocalContentTop.current).scrollable(rememberScrollableState { 0f }, Orientation.Vertical), contentAlignment = Alignment.Center) {
         if (emptyState != null) emptyState(busy, error) { fetch(true) }
         else if (busy) CircularProgressIndicator()
@@ -282,13 +283,13 @@ fun <T> PagedContent(
         items(values.size) { index -> item(values[index]) }
         item {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (busy) { if (page == 0) CircularProgressIndicator() else OriginalRefreshIndicator(ClassicPhase.Loading, updated, footer = true) }
+                if (busy && !refreshing) { if (page == 0) CircularProgressIndicator() else OriginalRefreshIndicator(ClassicPhase.Loading, updated, footer = true) }
                 error?.let {
                     OriginalRefreshIndicator(ClassicPhase.Failed, updated, footer = true)
                     Text(it)
                     TextButton(onClick = tapFeedback {
                         val switching = loadedKey != reloadKey
-                        fetch(refresh = page == 0 || switching, showPullIndicator = !switching)
+                        fetch(refresh = page == 0 || switching)
                     }) { Text("重试") }
                 }
                 if (!busy && error == null) {

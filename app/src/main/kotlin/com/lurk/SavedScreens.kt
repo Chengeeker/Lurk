@@ -34,11 +34,12 @@ fun SavedScreen(bookmarks: Boolean, back: () -> Unit) {
     var busy by remember { mutableStateOf(false) }; var cloud by pageState("cloud") { false }; var error by remember { mutableStateOf(false) }
     var ascending by rememberSaveable { mutableStateOf(model.store.bool("key_bookmark_sort_order")) }; var menu by remember { mutableStateOf(false) }
     val list = rememberLazyListState(); val session = LocalPage.current
-    fun fetch(refresh: Boolean) {
+    var pulling by remember { mutableStateOf(false) }
+    fun fetch(refresh: Boolean, fromPull: Boolean = false) {
         if (busy) return
         val api = model.api; val uid = api.account?.uid.orEmpty(); val key = "key_bookmarks_list" + if (uid.isEmpty()) "" else "_$uid"
         val generation = model.accountGeneration
-        busy = true; error = false
+        busy = true; pulling = fromPull; error = false
         scope.launch {
             try {
                 if (uid.isEmpty()) { values = withContext(Dispatchers.IO) { savedRows(model.store, key) }; more = false; page = 0; return@launch }
@@ -80,7 +81,7 @@ fun SavedScreen(bookmarks: Boolean, back: () -> Unit) {
                 page = next; more = moreRows; cloud = true
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { cloud = false; error = true; if (values.isEmpty()) values = withContext(Dispatchers.IO) { savedRows(model.store, key) }; model.message("云端同步失败，已展示本地缓存") }
-            finally { busy = false }
+            finally { busy = false; pulling = false }
         }
     }
     LaunchedEffect(Unit) { if (page < 0) fetch(true) }
@@ -91,7 +92,8 @@ fun SavedScreen(bookmarks: Boolean, back: () -> Unit) {
         TopAppBar(colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent), modifier = Modifier.frostedTint(colors.background), title = { Column { Text("我的收藏", fontSize = 18.sp, fontWeight = FontWeight.Bold); Row(verticalAlignment = Alignment.CenterVertically) { Icon(if (cloud) Icons.Rounded.CloudDone else Icons.Rounded.PhoneAndroid, null, Modifier.size(12.dp), tint = if (cloud) colors.primary else colors.outline); Spacer(Modifier.width(4.dp)); Text(if (cloud) "已与百度贴吧官方云端同步" else "本地收藏 (未登录百度账号)", fontSize = 11.sp, color = if (cloud) colors.primary else colors.outline) } } }, navigationIcon = { IconButton(onClick = tapFeedback(back)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } }, actions = {
             Box { IconButton(onClick = tapFeedback { menu = true }) { Icon(Icons.Rounded.Sort, "排序预览") }; PostDropdownMenu(menu, { menu = false }, model.store) { listOf(false, true).forEach { asc -> DropdownMenuItem(text = { Text(if (asc) "顺序预览（最早在前）" else "倒序预览（最新在前）") }, trailingIcon = { if (ascending == asc) Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = colors.primary) }, onClick = tapFeedback { ascending = asc; menu = false; model.setting("key_bookmark_sort_order", asc) }) } } }
         }, expandedHeight = 56.dp, windowInsets = WindowInsets.statusBars)
-        OriginalRefreshBox(busy && page >= 0, { fetch(true) }, Modifier.fillMaxSize(), failed = error) {
+        OriginalRefreshBox(pulling, { fetch(true, fromPull = true) }, Modifier.fillMaxSize(), failed = error,
+            enabled = !busy, resetKey = model.accountGeneration) {
             if (values.isEmpty() && busy) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             else if (values.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { SavedEmptyState("暂无收藏的贴子", Icons.Rounded.BookmarkBorder, if (cloud) "您在贴吧官方客户端收藏的帖子将自动同步展现在这里" else "在浏览帖子时点击收藏，将自动保存在这里；登录后可双向同步官方云端收藏", bookmark = true) }
             else LazyColumn(state = list, contentPadding = PaddingValues(vertical = 8.dp)) {
@@ -102,7 +104,7 @@ fun SavedScreen(bookmarks: Boolean, back: () -> Unit) {
                 }
                 item {
                     Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                        if (busy) CircularProgressIndicator() else if (more || error) { if (!error && model.store.bool("key_habit_auto_load_more", true)) LaunchedEffect(page) { fetch(false) }; TextButton(onClick = tapFeedback { fetch(page < 0) }) { Text(if (error) "重试" else "加载更多") } }
+                        if (pulling) Unit else if (busy) CircularProgressIndicator() else if (more || error) { if (!error && model.store.bool("key_habit_auto_load_more", true)) LaunchedEffect(page) { fetch(false) }; TextButton(onClick = tapFeedback { fetch(page < 0) }) { Text(if (error) "重试" else "加载更多") } }
                     }
                 }
             }
