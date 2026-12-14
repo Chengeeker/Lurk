@@ -273,7 +273,7 @@ fun <T> PagedContent(
         modifier = modifier.fillMaxSize(), failed = error != null, enabled = !busy, resetKey = identity to reloadKey) {
     if (header == null && values.isEmpty()) Box(Modifier.fillMaxSize().padding(top = LocalContentTop.current).scrollable(rememberScrollableState { 0f }, Orientation.Vertical), contentAlignment = Alignment.Center) {
         if (emptyState != null) emptyState(busy, error) { fetch(true) }
-        else if (busy) CircularProgressIndicator()
+        else if (busy) { if (!refreshing) CircularProgressIndicator() }
         else Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(error ?: emptyMessage, fontSize = 13.5.sp, color = MaterialTheme.colorScheme.outline)
             if (error != null) TextButton(onClick = tapFeedback { fetch(true) }) { Text("重试") }
