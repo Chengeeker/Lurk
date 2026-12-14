@@ -1,5 +1,6 @@
 package com.lurk
 
+import dev.chengeeker.glass.currentGlass
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -119,9 +120,11 @@ internal fun FrostedFrame(headerHeight: Dp = 56.dp, header: @Composable () -> Un
         }
         CompositionLocalProvider(LocalBackdrop provides backdrop, LocalFrostedHeader provides true) {
             val model = LocalState.current
+            val enabled = model.store.bool("key_use_liquid_glass_effect")
             val glass = readingHeaderGlass(backdrop.layer, { backdrop.coordinates?.takeIf { it.isAttached }?.positionInRoot() ?: Offset.Zero },
-                colors.background, model.store.bool("key_use_liquid_glass_effect"), model.store.bool("translucentNavigationGlass"))
-            val headerMaterial = glass ?: Modifier.backdrop(20f).frostedTint(colors.background)
+                colors.background, enabled, model.store.bool("translucentNavigationGlass"))
+            val headerMaterial = glass ?: Modifier.backdrop(if (enabled) currentGlass()?.blur ?: 20f else 20f)
+                .frostedTint(colors.background)
             Box(Modifier.fillMaxWidth().readingSlide(readingBars, top = true).clipToBounds().then(headerMaterial)) { header() }
         }
     }
