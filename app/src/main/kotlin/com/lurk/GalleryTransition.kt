@@ -14,7 +14,37 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import kotlin.math.*
 
 internal data class ImageGeometry(val viewport: Rect, val plane: Rect, val radius: Float = 0f)
-internal data class ImageFlight(val bitmap: Bitmap, val from: ImageGeometry, val to: ImageGeometry, val landingBitmap: Bitmap? = null)
+internal data class ImageFlight(
+    val bitmap: Bitmap, val from: ImageGeometry, val to: ImageGeometry, val landingBitmap: Bitmap? = null,
+    val anchor: GalleryAnchor? = null, val returning: Boolean = false,
+)
+
+internal data class GalleryAnchor(val bounds: Rect, val visible: Rect, val obscured: Float = 0f) {
+    val retainedHeight: Float get() = if (obscured > 0f) visible.top - bounds.top else 0f
+
+    // Travel on the full image plane. Reveal the portion above the bar only on the fullscreen
+    // half of the flight. Reversing at any progress must produce exactly the same clip.
+    fun clipTo(destination: Rect, fraction: Float): Rect {
+        val clip = lerp(visible, destination, fraction)
+        if (obscured == 0f) return clip
+        val imageTop = clip.top - obscured * (1f - fraction)
+        val t = (fraction * 2f - 1f).coerceIn(0f, 1f)
+        val edge = visible.top + minOf(0f, destination.top - visible.top) * t * t * (3f - 2f * t)
+        val top = maxOf(imageTop, edge).coerceAtMost(clip.bottom)
+        return Rect(clip.left, top, clip.right, clip.bottom)
+    }
+}
+
+internal fun galleryAnchor(bounds: Rect, visible: Rect, header: Rect?): GalleryAnchor? {
+    if (bounds.isEmpty || visible.isEmpty) return null
+    // Only the page's top overlay can mask the upper edge. Ancestor clipping still applies.
+    if (header == null || header.isEmpty || header.top > visible.top || header.bottom <= visible.top ||
+        header.left >= visible.right || header.right <= visible.left
+    ) return GalleryAnchor(bounds, visible)
+    if (header.bottom >= visible.bottom) return null
+    return GalleryAnchor(bounds, Rect(visible.left, header.bottom, visible.right, visible.bottom),
+        header.bottom - visible.top)
+}
 
 private val galleryBarrierEasing = CubicBezierEasing(.25f, .1f, .25f, 1f)
 
@@ -101,7 +131,11 @@ private class GalleryFlightPainter {
         plane.set(geometry.plane.left, geometry.plane.top, geometry.plane.right, geometry.plane.bottom)
         val landing = flight.landingBitmap?.takeUnless { it === flight.bitmap || it.isRecycled }
         val landingAlpha = ((progress - .8f) * 5f * 255f).roundToInt().coerceIn(0, 255)
+        val clip = if (flight.returning) flight.anchor?.clipTo(flight.from.viewport, 1f - progress)
+            else flight.anchor?.clipTo(flight.to.viewport, progress)
+        if (clip?.isEmpty == true) return
         canvas.save()
+        if (clip != null) canvas.clipRect(clip.left, clip.top, clip.right, clip.bottom)
         if (geometry.radius > 0f) {
             path.rewind()
             path.addRoundRect(viewport, geometry.radius, geometry.radius, android.graphics.Path.Direction.CW)

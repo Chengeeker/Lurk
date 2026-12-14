@@ -16,16 +16,42 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], application = android.app.Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class GalleryTransitionTest {
+    @Test fun bothDirectionsClipAtTheMovingHeaderWithoutRescalingTheThumbnail() {
+        val bounds = Rect(0f, -12f, 60f, 68f)
+        val visible = Rect(0f, 0f, 60f, 68f)
+        val anchor = checkNotNull(galleryAnchor(bounds, visible, Rect(0f, -20f, 80f, 28f)))
+        assertEquals(bounds, anchor.bounds)
+        assertEquals(40f, anchor.retainedHeight, 0f)
+        val screen = Rect(0f, 0f, 80f, 100f)
+        val image = Bitmap.createBitmap(60, 80, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        val frame = Bitmap.createBitmap(80, 100, Bitmap.Config.ARGB_8888)
+        val thumb = ImageGeometry(bounds, bounds)
+        val full = ImageGeometry(screen, screen)
+        val opening = ImageFlight(image, thumb, full, anchor = anchor)
+        val returning = ImageFlight(image, full, thumb, anchor = anchor, returning = true)
+        for ((flight, t) in listOf(opening to .25f, returning to .75f)) {
+            frame.eraseColor(Color.BLACK)
+            drawGalleryFlight(Canvas(frame), flight, t)
+            assertEquals(Color.BLACK, frame.getPixel(30, 27))
+            assertEquals(Color.RED, frame.getPixel(30, 28))
+        }
+        assertEquals(screen, anchor.clipTo(screen, 1f))
+        assertNull(galleryAnchor(bounds, visible, Rect(0f, 0f, 80f, 68f)))
+        assertEquals(0f, checkNotNull(galleryAnchor(bounds, visible, Rect(0f, -50f, 80f, 0f))).retainedHeight, 0f)
+    }
+
     @Test fun anOldOverlayCannotRevealANewerSource() {
         val origins = GalleryOrigins()
         val old = Any()
         val next = Any()
         origins.hide(old, "same-image")
-        origins.hide(next, "same-image")
+        origins.hide(next, "same-image", 14f)
         origins.reveal(old)
         assertEquals("same-image", origins.hidden)
+        assertEquals(14f, origins.retainedHeight, 0f)
         origins.reveal(next)
         assertNull(origins.hidden)
+        assertEquals(0f, origins.retainedHeight, 0f)
     }
 
     @Test fun heroPopAndPagePopFollowTheirDifferentFlutterReverseCurves() {

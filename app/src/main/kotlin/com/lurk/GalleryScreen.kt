@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.*
@@ -38,21 +39,52 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlin.math.*
 
-data class GalleryOrigin(val rect: Rect, val item: Media, val radius: Float, val crop: Boolean, val scope: Any, val index: Int, val image: () -> Drawable?)
+data class GalleryOrigin(val rect: Rect, val item: Media, val radius: Float, val crop: Boolean, val scope: Any, val index: Int, val image: () -> Drawable?) {
+    internal var layout: LayoutCoordinates? = null
+    internal var header: GalleryHeader? = null
+
+    // A reply sheet may be in a different window. The overlay uses screen coordinates.
+    internal fun anchor(overlay: Rect): GalleryAnchor? {
+        val source = layout
+        val visible = if (source == null) rect else source.visibleOnScreen() ?: return null
+        val bar = header?.coordinates?.takeIf {
+            source != null && it.isAttached && it.findRootCoordinates() === source.findRootCoordinates()
+        }?.visibleOnScreen()
+        val offset = -overlay.topLeft
+        return galleryAnchor(rect.translate(offset), visible.intersect(overlay).translate(offset), bar?.translate(offset))
+    }
+}
+
+internal class GalleryHeader { var coordinates: LayoutCoordinates? = null }
+internal val LocalGalleryHeader = staticCompositionLocalOf<GalleryHeader?> { null }
+
+private fun LayoutCoordinates.visibleOnScreen(): Rect? {
+    if (!isAttached) return null
+    val screen = positionOnScreen().takeIf { it.isSpecified } ?: return null
+    return boundsInWindow().translate(screen - positionInWindow())
+}
+
 class GalleryOrigins {
     val sources = mutableMapOf<String, GalleryOrigin>()
     var selected: String? = null
     var hidden by mutableStateOf<String?>(null)
         private set
     private var hidingOwner: Any? = null
-    fun hide(owner: Any, key: String) { hidingOwner = owner; hidden = key }
+    internal var retainedHeight by mutableFloatStateOf(0f)
+        private set
+    fun hide(owner: Any, key: String) = hide(owner, key, 0f)
+    internal fun hide(owner: Any, key: String, strip: Float) {
+        hidingOwner = owner
+        retainedHeight = strip
+        hidden = key
+    }
     fun reveal(owner: Any) {
-        if (hidingOwner === owner) { hidingOwner = null; hidden = null }
+        if (hidingOwner === owner) { hidingOwner = null; hidden = null; retainedHeight = 0f }
     }
     fun returnTarget(scope: Any, index: Int, original: String, viewport: Rect) =
         sources.entries.firstOrNull { (_, source) ->
             source.scope === scope && source.index == index && source.item.original == original &&
-                !source.rect.isEmpty && source.rect.overlaps(viewport) && source.image() != null
+                source.anchor(viewport) != null && source.image() != null
         }
 }
 val LocalGalleryOrigins = staticCompositionLocalOf { GalleryOrigins() }
@@ -62,13 +94,22 @@ internal fun GalleryThumbnail(
     crop: Boolean = true, overlay: @Composable BoxScope.() -> Unit,
 ) {
     val registry = LocalGalleryOrigins.current; val open = LocalMedia.current
+    val galleryHeader = LocalGalleryHeader.current
     val key = remember(galleryScope, index, url) { java.util.UUID.randomUUID().toString() }; val density = LocalDensity.current
     var drawable by remember(key) { mutableStateOf<Drawable?>(null) }
     DisposableEffect(key) { onDispose { registry.sources.remove(key) } }
     Box(modifier.onGloballyPositioned {
         registry.sources[key] = GalleryOrigin(Rect(it.positionOnScreen(), it.size.toSize()), media[index],
-            with(density) { radius.dp.toPx() }, crop, galleryScope, index) { drawable }
-    }.drawWithContent { if (registry.hidden != key) drawContent() }.feedbackClickable {
+            with(density) { radius.dp.toPx() }, crop, galleryScope, index) { drawable }.apply {
+            layout = it
+            header = galleryHeader
+        }
+    }.drawWithContent {
+        if (registry.hidden != key) drawContent()
+        else if (registry.retainedHeight > 0f) {
+            clipRect(bottom = registry.retainedHeight.coerceAtMost(size.height)) { this@drawWithContent.drawContent() }
+        }
+    }.feedbackClickable {
         registry.selected = key
         open(media, index)
     }) {
@@ -120,8 +161,8 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
         val bounds = overlayBounds ?: return null
         val source = registry.sources[sourceKey] ?: return null
         val frozen = if (playerMounted) path.to.viewport else path.from.viewport
-        val live = source.rect.translate(-bounds.topLeft)
-        if (source.scope !== origin?.scope || !source.rect.overlaps(bounds) || !live.overlaps(frozen)) return null
+        val live = source.anchor(bounds)?.visible ?: return null
+        if (source.scope !== origin?.scope || !live.overlaps(frozen)) return null
         return live
     }
     fun dismiss() {
@@ -132,12 +173,13 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
             val item = media[current]
             val bounds = overlayBounds
             val destination = if (origin != null && bounds != null) registry.returnTarget(origin.scope, current, item.original, bounds) else null
+            val anchor = if (bounds != null) destination?.value?.anchor(bounds) else null
             val frame = frames[current]?.invoke()
             val bitmap = if (destination != null && !item.isVideo) frame?.first?.let(::snapshotGalleryDrawable) else null
             sourceKey = destination?.key
-            if (destination != null && bitmap != null && frame != null && bounds != null) {
+            if (destination != null && bitmap != null && frame != null && bounds != null && anchor != null) {
                 val target = destination.value
-                val viewport = target.rect.translate(-bounds.topLeft)
+                val viewport = anchor.bounds
                 val thumbnail = target.image()
                 val targetPixels = thumbnail?.takeIf { it.intrinsicWidth > 0 && it.intrinsicHeight > 0 }
                     ?.let { Size(it.intrinsicWidth.toFloat(), it.intrinsicHeight.toFloat()) }
@@ -147,10 +189,10 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
                 val start = visibleGalleryGeometry(frame.second, screen, -pageDirection * pageOffset * screen.width)
                 returnFlight = ImageFlight(bitmap, start,
                     ImageGeometry(viewport, fittedImagePlane(viewport, targetPixels, target.crop), target.radius),
-                    (thumbnail as? android.graphics.drawable.BitmapDrawable)?.bitmap)
+                    (thumbnail as? android.graphics.drawable.BitmapDrawable)?.bitmap, anchor, returning = true)
                 scrollOwner = 0
                 if (pager.isScrollInProgress) pager.requestScrollToPage(current, pageOffset)
-                registry.hide(hidingOwner, destination.key)
+                registry.hide(hidingOwner, destination.key, anchor.retainedHeight)
             }
         }
         motion.returnToSource {
@@ -161,6 +203,7 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
     SideEffect { onBackReady?.invoke { if (fullscreen) exitFullscreen[0]?.invoke() else dismiss() } }
     val placed = overlayBounds != null
     val opening = !openingFinished && !returning
+    val landed by remember { derivedStateOf { motion.returning && motion.position == 0f } }
     val pagingBlocked by rememberUpdatedState(opening || returning || !playerMounted)
     LaunchedEffect(placed) { if (placed && !returning) motion.open() }
     DisposableEffect(Unit) { onDispose { registry.reveal(hidingOwner) } }
@@ -234,13 +277,13 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
     Box(Modifier.fillMaxSize().onGloballyPositioned {
         val bounds = Rect(it.positionOnScreen(), it.size.toSize())
         if (bounds.isEmpty) return@onGloballyPositioned
-        if (overlayBounds == null && origin != null && preview != null && !origin.item.isVideo &&
-            !origin.rect.isEmpty && origin.rect.overlaps(bounds) && !returning) {
-            val from = origin.rect.translate(-bounds.topLeft)
+        val anchor = if (overlayBounds == null && !returning) origin?.anchor(bounds) else null
+        if (anchor != null && origin != null && preview != null && !origin.item.isVideo) {
+            val from = anchor.bounds
             val viewport = Rect(Offset.Zero, bounds.size)
             val pixels = Size(preview.width.toFloat(), preview.height.toFloat())
             openingFlight = ImageFlight(preview, ImageGeometry(from, fittedImagePlane(from, pixels, origin.crop), origin.radius),
-                ImageGeometry(viewport, fittedImagePlane(viewport, pixels, false)))
+                ImageGeometry(viewport, fittedImagePlane(viewport, pixels, false)), anchor = anchor)
         }
         overlayBounds = bounds
     }.galleryOverlayInput(
@@ -267,10 +310,11 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
             val viewport = Rect(0f, 0f, width, height)
             val exitPath = returnFlight
             val imageFlight = if (playerMounted) exitPath else openingFlight
-            val showHero = (opening || returning) && imageFlight != null
+            val showHero = (opening || returning) && !landed && imageFlight != null
             val anchorKey = sourceKey
+            val strip = imageFlight?.anchor?.retainedHeight ?: 0f
             SideEffect {
-                if (showHero && anchorKey != null) registry.hide(hidingOwner, anchorKey)
+                if (showHero && anchorKey != null) registry.hide(hidingOwner, anchorKey, strip)
                 else registry.reveal(hidingOwner)
             }
             Box(Modifier.fillMaxSize().graphicsLayer {

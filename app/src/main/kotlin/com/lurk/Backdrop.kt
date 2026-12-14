@@ -111,8 +111,9 @@ val LocalFrostedHeader = staticCompositionLocalOf { false }
 internal fun FrostedFrame(headerHeight: Dp = 56.dp, header: @Composable () -> Unit, readingBars: ReadingBars? = null,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val backdrop = rememberBackdrop(); val colors = androidx.compose.material3.MaterialTheme.colorScheme
+    val galleryHeader = remember { GalleryHeader() }
     Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalContentTop provides (headerHeight + WindowInsets.statusBars.asPaddingValues().calculateTopPadding())) {
+        CompositionLocalProvider(LocalGalleryHeader provides galleryHeader, LocalContentTop provides (headerHeight + WindowInsets.statusBars.asPaddingValues().calculateTopPadding())) {
             Column(
                 Modifier.fillMaxSize().backdropSource(backdrop).background(colors.background).readingScroll(readingBars),
                 content = content,
@@ -125,7 +126,8 @@ internal fun FrostedFrame(headerHeight: Dp = 56.dp, header: @Composable () -> Un
                 colors.background, enabled, model.store.bool("translucentNavigationGlass"))
             val headerMaterial = glass ?: Modifier.backdrop(if (enabled) currentGlass()?.blur ?: 20f else 20f)
                 .frostedTint(colors.background)
-            Box(Modifier.fillMaxWidth().readingSlide(readingBars, top = true).clipToBounds().then(headerMaterial)) { header() }
+            Box(Modifier.fillMaxWidth().readingSlide(readingBars, top = true)
+                .onPlaced { galleryHeader.coordinates = it }.clipToBounds().then(headerMaterial)) { header() }
         }
     }
 }
