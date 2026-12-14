@@ -277,7 +277,7 @@ fun <T> PagedContent(
             Text(error ?: emptyMessage, fontSize = 13.5.sp, color = MaterialTheme.colorScheme.outline)
             if (error != null) TextButton(onClick = tapFeedback { fetch(true) }) { Text("重试") }
         }
-    } else LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = LocalContentTop.current + topPadding.dp, bottom = bottomPadding.dp)) {
+    } else LazyColumn(Modifier.fillMaxSize().smoothFeedTail(listState), state = listState, contentPadding = PaddingValues(top = LocalContentTop.current + topPadding.dp, bottom = bottomPadding.dp)) {
         header?.let { item(content = it) }
         items(values.size) { index -> item(values[index]) }
         item {
