@@ -210,7 +210,7 @@ fun <T> PagedContent(
     identity: Any?, load: suspend (Int) -> Pair<List<T>, Boolean>, modifier: Modifier = Modifier,
     targetId: String = "", bottomPadding: Int = 80, emptyMessage: String = "暂无内容", topPadding: Int = 0,
     emptyState: (@Composable (Boolean, String?, () -> Unit) -> Unit)? = null,
-    reloadKey: Any? = Unit, listState: LazyListState = rememberLazyListState(),
+    reloadKey: Any? = Unit, listState: LazyListState = rememberLucentListState(),
     header: (@Composable LazyItemScope.() -> Unit)? = null, item: @Composable (T) -> Unit,
 ) {
     val scope = key(identity, reloadKey) { rememberCoroutineScope() }

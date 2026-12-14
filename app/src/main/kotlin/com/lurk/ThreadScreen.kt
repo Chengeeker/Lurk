@@ -9,7 +9,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -222,7 +221,7 @@ internal fun SubReplyPictures(media: List<Media>, galleryScope: Any) {
 fun ThreadScreen(tid: String, targetPid: String, back: () -> Unit) {
     val model = LocalState.current; val open = LocalOpen.current; val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
-    val listState = rememberLazyListState(); val scope = rememberCoroutineScope()
+    val listState = rememberLucentListState(); val scope = rememberCoroutineScope()
     val backdrop = if (model.store.bool("key_use_liquid_glass_effect")) rememberBackdrop() else null
     var postHeight by remember { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }; var compose by remember { mutableStateOf(false) }; var copyBody by remember { mutableStateOf(false) }
