@@ -113,8 +113,13 @@ fun ThreadCommentEditor(tid: String, initialText: String, onDraftChange: (String
     }
     val canDismiss = !closing && !model.writing
     val scrim = BottomSheetDefaults.ScrimColor
+    val pane = LocalThreadWidth.current
+    val windowWidth = LocalWindowInfo.current.containerSize.width
+    val rightInset = WindowInsets.safeDrawing.getRight(density, androidx.compose.ui.platform.LocalLayoutDirection.current)
     ModalBottomSheet(onDismissRequest = dismiss, dragHandle = null, sheetState = sheet,
+        sheetMaxWidth = pane ?: 640.dp,
         modifier = Modifier.graphicsLayer {
+            if (pane != null) translationX = ((windowWidth - size.width) / 2f - rightInset).coerceAtLeast(0f)
             // The sheet's anchored offset places it outside this layer's offscreen bounds.
             compositingStrategy = CompositingStrategy.ModulateAlpha
             alpha = opening.value * visibleFraction

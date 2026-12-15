@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.shape.CircleShape
 import coil.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
@@ -163,11 +165,15 @@ fun ThreadCard(source: ThreadItem, recover: Boolean = false, filterRecommendatio
     val colors = MaterialTheme.colorScheme
     if (item.author.id.isNotEmpty() && item.author.id in model.store.list("key_blocked_users")) return
     if (filterRecommendation && model.store.blocked(item, model.followedNames ?: emptySet())) return
-    OriginalListCard(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) {
+    val selectedTopic = item.id == LocalSelectedThread.current
+    val highlight = if (selectedTopic) Modifier.border(2.dp, colors.primary, RoundedCornerShape(20.dp))
+        .semantics { selected = true } else Modifier
+    OriginalListCard(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp).then(highlight)) {
         Column(Modifier.fillMaxWidth().feedbackClickable {
             model.recordHistory(item)
             open(Route("thread", item.id, item.postId))
         }.padding(start = 14.dp, top = 12.dp, end = 14.dp, bottom = 8.dp)) {
+            if (selectedTopic) Text("正在阅读", color = colors.primary, style = MaterialTheme.typography.labelMedium)
             AuthorRow(item.author, relativeTime(item.raw.s("create_time", "createTime", "time")), compact = true, top = item.raw.flag("is_top") || item.raw.flag("isTop"))
             Spacer(Modifier.height(10.dp))
             if (item.title.isNotEmpty()) Text(plainText(item.title), fontSize = 15.5.sp, lineHeight = 1.35.em, fontWeight = FontWeight.Bold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)

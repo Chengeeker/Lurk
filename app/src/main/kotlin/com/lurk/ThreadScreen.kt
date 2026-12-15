@@ -226,7 +226,8 @@ fun ThreadScreen(tid: String, targetPid: String, back: () -> Unit) {
     var postHeight by remember { mutableIntStateOf(0) }
     var menu by remember { mutableStateOf(false) }; var compose by remember { mutableStateOf(false) }; var copyBody by remember { mutableStateOf(false) }
     var lz by rememberSaveable { mutableStateOf(false) }; var reverse by rememberSaveable { mutableStateOf(false) }
-    var refresh by rememberSaveable { mutableIntStateOf(0) }; var reply by rememberSaveable { mutableStateOf("") }
+    val drafts = LocalReplyDrafts.current
+    var refresh by rememberSaveable { mutableIntStateOf(0) }; var reply by rememberSaveable { mutableStateOf(drafts?.get(tid).orEmpty()) }
     var thread by pageState("thread") { JSONObject() }; var forum by pageState("forum") { JSONObject() }; var first by pageState("first") { JSONObject() }
     var count by pageState("count") { 0 }
     val previewImages = remember(tid) { mutableStateMapOf<String, Map<String, JSONArray>>() }
@@ -292,8 +293,8 @@ fun ThreadScreen(tid: String, targetPid: String, back: () -> Unit) {
             }
         }
     }
-    if (compose) ThreadCommentEditor(tid, reply, { reply = it }, { compose = false }) { submitted ->
-        model.action { api, _ -> api.reply(tid, forum.s("id"), forum.s("name"), submitted); reply = ""; compose = false; refresh++; model.message("回复成功") }
+    if (compose) ThreadCommentEditor(tid, reply, { reply = it; drafts?.set(tid, it) }, { compose = false }) { submitted ->
+        model.action { api, _ -> api.reply(tid, forum.s("id"), forum.s("name"), submitted); reply = ""; drafts?.remove(tid); compose = false; refresh++; model.message("回复成功") }
     }
     if (menu) {
         val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)

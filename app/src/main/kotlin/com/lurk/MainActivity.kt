@@ -21,6 +21,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -97,6 +101,7 @@ fun LurkApp(incoming: String?, consumeIncoming: () -> Unit) {
     val stack = remember { mutableStateListOf<Route>() }
     val savedPages = rememberSaveableStateHolder()
     val pageSessions = remember(model.accountGeneration) { mutableMapOf<String, PageSession>() }
+    val replies = remember(model.accountGeneration) { mutableMapOf<String, String>() }
     val platformHaptics = LocalHapticFeedback.current
     val haptics = remember(model, platformHaptics) {
         AppHaptics(platformHaptics) { model.store.bool("key_enable_haptics", true) }
@@ -139,22 +144,65 @@ fun LurkApp(incoming: String?, consumeIncoming: () -> Unit) {
             else { lastTabTap = now; tabTapJob = scope.launch { delay(300); pageSessions["tab:1"]?.timelineToggle?.tryEmit(Unit); lastTabTap = 0 } }
         }
     }
-    CompositionLocalProvider(LocalState provides model, LocalOpen provides open,
+    CompositionLocalProvider(LocalState provides model, LocalOpen provides open, LocalReplyDrafts provides replies,
         LocalMedia provides { items, index -> if (index in items.indices) { val route = stack.lastOrNull(); if (origins.sources[origins.selected]?.item?.original != items[index].original) origins.selected = null; galleryEpoch++; gallery = items.map { if (it.threadId.isEmpty() && route?.kind == "thread") it.copy(threadId = route.id) else it } to index } },
         LocalGalleryOrigins provides origins, LocalBackdrop provides backdrop,
         LocalHapticFeedback provides haptics,
         LocalDensity provides remember(density, scale) { PreferenceDensity(density, scale) }, LocalRippleConfiguration provides null) {
         MaterialTheme(colorScheme = scheme, typography = originalTypography(if (model.store.bool("key_use_custom_font_weight", model.store.int("key_font_weight_index", 1) != 1)) model.store.int("key_font_weight_index", 1) else 1)) {
             CompositionLocalProvider(LocalOriginalCardColor provides (if (dark && model.store.bool("key_is_pure_black_dark")) Color(0xFF121212) else scheme.surfaceContainerLow), LocalDividerColor provides (if (dark && model.store.bool("key_is_pure_black_dark")) Color.White.copy(alpha = .1f) else scheme.outlineVariant.copy(alpha = if (dark) .2f else .3f)), LocalTextStyle provides MaterialTheme.typography.bodyMedium, androidx.compose.foundation.LocalIndication provides NoPressIndication) {
-            val homeBars = rememberReadingBars(tab, model.store.bool("key_feed_immersion") && stack.isEmpty() && tab == 1)
+            val current = pairedThread(stack)
+            val sourceDepth = stack.size - if (current == null) 0 else 1
+            val source = stack.getOrNull(sourceDepth - 1)
+            val panes = currentReadingPanes()
+            val expansion = animateFloatAsState(
+                targetValue = if (current == null) 1f else 0f,
+                animationSpec = if (current == null) tween(220, easing = routePopEasing)
+                    else tween(320, easing = CubicBezierEasing(.215f, .61f, .355f, 1f)),
+                label = "thread pane",
+            )
+            var previous by remember { mutableStateOf<Route?>(null) }
+            val settled by remember { derivedStateOf { expansion.value == 1f } }
+            SideEffect { if (current != null || settled) previous = current }
+            // Keep a single thread composition when the window changes shape. Only
+            // retain an outgoing layer for a pop, never over a new nested route.
+            val thread = current ?: previous?.takeIf { !settled && it !in stack }
+            val pair = panes?.takeIf { thread != null }
+            val listActive = current == null || pair != null
+            val navigation = (stack.isEmpty() || pair != null) &&
+                (pair == null || WindowInsets.ime.getBottom(LocalDensity.current) == 0)
+            val floating = model.store.bool("key_use_floating_nav_bar", true)
+            val homeBars = rememberReadingBars(tab, model.store.bool("key_feed_immersion") && listActive && source == null && tab == 1)
+            val chooseTab: (Int) -> Unit = { index ->
+                if (!model.writing) {
+                    if (index != tab || source != null) stack.clear()
+                    selectTab(index)
+                }
+            }
+            val fromList: (Route) -> Unit = { next ->
+                if (current == null) open(next)
+                else if (pair != null && !model.writing && stack.lastOrNull() == current &&
+                    (next.kind != "thread" || next.id != current.id || next.extra != current.extra)) {
+                    if (next.kind == "thread") pop()
+                    open(next)
+                }
+            }
             Surface(Modifier.fillMaxSize()) {
                 if (!model.ready) Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) { CircularProgressIndicator() }
-                else Scaffold(contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal), snackbarHost = { SnackbarHost(snackbar) { data -> Snackbar(data, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), shape = RoundedCornerShape(16.dp), containerColor = Color(0xFF323232), contentColor = Color.White) } }, bottomBar = {
-                    if (stack.isEmpty() && !model.store.bool("key_use_floating_nav_bar", true)) Box(Modifier.readingSlide(homeBars, top = false)) { OriginalNavigation(tab, dark, selectTab) }
-                }) { padding ->
+                else Scaffold(contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal), snackbarHost = { SnackbarHost(snackbar) { data -> Snackbar(data, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), shape = RoundedCornerShape(16.dp), containerColor = Color(0xFF323232), contentColor = Color.White) } }) { padding ->
                     Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                        val target = ScreenTarget(stack.lastOrNull(), tab, stack.size)
-                        Box(Modifier.fillMaxSize().backdropSource(backdrop)) {
+                        val target = ScreenTarget(source, tab, sourceDepth)
+                        val listModifier = if (pair == null) Modifier.fillMaxSize() else
+                            Modifier.align(AbsoluteAlignment.TopLeft).readingWidth(pair.list) { expansion.value }.fillMaxHeight().clipToBounds()
+                        Box(listModifier.then(if (listActive) Modifier else Modifier.clearAndSetSemantics { })) {
+                        val reserved = when {
+                            !navigation -> 0.dp
+                            !floating -> 80.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                            source != null -> 80.dp
+                            else -> 0.dp
+                        }
+                        CompositionLocalProvider(LocalOpen provides fromList, LocalSelectedThread provides thread?.id?.takeIf { pair != null }) {
+                        Box(Modifier.fillMaxSize().padding(bottom = reserved).backdropSource(backdrop)) {
                         AnimatedContent(targetState = target, contentKey = { it.route?.entry ?: "tab:${it.tab}" }, transitionSpec = {
                             if (targetState.depth > initialState.depth) slideInHorizontally(tween(320, easing = CubicBezierEasing(.215f, .61f, .355f, 1f))) { it * routeDirection } togetherWith fadeOut(tween(320), targetAlpha = 1f)
                             else if (targetState.depth < initialState.depth) (fadeIn(tween(220), initialAlpha = 1f) togetherWith slideOutHorizontally(tween(220, easing = routePopEasing)) { it * routeDirection }).apply { targetContentZIndex = -1f }
@@ -164,7 +212,7 @@ fun LurkApp(incoming: String?, consumeIncoming: () -> Unit) {
                             } else EnterTransition.None togetherWith ExitTransition.None
                         }, label = "page") { visible ->
                         val route = visible.route; val visibleTab = visible.tab
-                        val back: () -> Unit = { if (route?.entry == stack.lastOrNull()?.entry) pop() }
+                        val back: () -> Unit = { if (route?.entry == stack.lastOrNull()?.entry || pair != null && source == route) pop() }
                         val pageId = route?.entry ?: "tab:$visibleTab"
                         val pageSession = pageSessions.getOrPut(pageId) { PageSession() }
                         DisposableEffect(pageId) { onDispose { if (route != null && stack.none { it.entry == pageId }) { pageSessions.remove(pageId); savedPages.removeState(pageId) } } }
@@ -194,7 +242,35 @@ fun LurkApp(incoming: String?, consumeIncoming: () -> Unit) {
                         }
                         }
                         }
-                        if (stack.isEmpty() && model.store.bool("key_use_floating_nav_bar", true)) Box(Modifier.align(androidx.compose.ui.Alignment.BottomCenter).readingSlide(homeBars, top = false).then(if (model.store.bool("key_use_liquid_glass_effect")) Modifier else Modifier.navigationBarsPadding())) { OriginalNavigation(tab, dark, selectTab) }
+                        }
+                        if (navigation) Box(Modifier.align(Alignment.BottomCenter).readingSlide(homeBars, top = false).then(if (!floating || model.store.bool("key_use_liquid_glass_effect")) Modifier else Modifier.navigationBarsPadding())) { OriginalNavigation(tab, dark, chooseTab) }
+                        }
+                        if (thread != null) key(thread.entry, model.accountGeneration) {
+                            val session = pageSessions.getOrPut(thread.entry) { PageSession() }
+                            val detailBackdrop = rememberBackdrop()
+                            DisposableEffect(thread.entry) {
+                                onDispose {
+                                    if (thread !in stack) {
+                                        pageSessions.remove(thread.entry)
+                                        savedPages.removeState(thread.entry)
+                                    }
+                                }
+                            }
+                            val detailModifier = if (pair == null) Modifier.fillMaxSize()
+                                else Modifier.align(AbsoluteAlignment.TopRight).width(pair.detail).fillMaxHeight()
+                            Box(detailModifier.clipToBounds().graphicsLayer {
+                                translationX = size.width * expansion.value * (if (pair == null) routeDirection else 1)
+                            }.backdropSource(detailBackdrop)) {
+                                savedPages.SaveableStateProvider(thread.entry) {
+                                    CompositionLocalProvider(LocalPage provides session, LocalBackdrop provides detailBackdrop,
+                                        LocalThreadWidth provides pair?.detail) {
+                                        Surface(Modifier.fillMaxSize().navigationBarsPadding(), color = scheme.background) {
+                                            ThreadScreen(thread.id, thread.extra) { if (stack.lastOrNull() == thread) pop() }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
                 bottomNotice?.let { text -> Box(Modifier.fillMaxSize().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) { Text(text, Modifier.fillMaxWidth().background(Color(0xFF323232), RoundedCornerShape(16.dp)).semantics { liveRegion = LiveRegionMode.Polite }.padding(16.dp), color = Color.White) } }

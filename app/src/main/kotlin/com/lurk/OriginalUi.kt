@@ -27,7 +27,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -116,7 +115,6 @@ internal fun OriginalNavigationBar(selected: Int, dark: Boolean, floating: Boole
         return
     }
 
-    val width = (minOf(440f, LocalConfiguration.current.screenWidthDp - 40f) * 8 / 9).dp
     var longPressed by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }; var finger by remember { mutableFloatStateOf(selected.toFloat()) }
     var settleFrom by remember { mutableStateOf<Float?>(null) }
@@ -211,7 +209,8 @@ internal fun OriginalNavigationBar(selected: Int, dark: Boolean, floating: Boole
             }
         }
     }
-    Box(Modifier.fillMaxWidth().padding(bottom = if (glass) { if (bottomInset) 6.dp else 14.dp } else { if (bottomInset) 8.dp else 16.dp }), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = if (glass) { if (bottomInset) 6.dp else 14.dp } else { if (bottomInset) 8.dp else 16.dp }), contentAlignment = Alignment.Center) {
+        val width = minOf(440.dp, (maxWidth - 40.dp).coerceAtLeast(40.dp)) * 8 / 9
         Box(Modifier.width(width).height(56.dp).then(gesture)) {
             if (glass) {
                 LiquidNavigationContent(

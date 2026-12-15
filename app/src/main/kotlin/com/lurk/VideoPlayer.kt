@@ -96,7 +96,16 @@ fun VideoPlayer(media: Media, allowSoleDetailVideo: Boolean, onControls: (Boolea
     var hud by remember { mutableStateOf("") }; var hudType by remember { mutableStateOf("seek") }; var hudEpoch by remember { mutableIntStateOf(0) }
     var brightness by remember { mutableFloatStateOf(runCatching { Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS) / 255f }.getOrDefault(.5f)) }
     var volume by remember { mutableFloatStateOf(.5f) }
-    fun toggleOrientation() { fullscreen = !fullscreen; activity?.requestedOrientation = if (fullscreen) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT; interaction++ }
+    val entryOrientation = remember(activity) { activity?.requestedOrientation }
+    fun toggleOrientation() {
+        fullscreen = !fullscreen
+        if (activity != null && !activity.isInMultiWindowMode && activity.resources.configuration.smallestScreenWidthDp < 600) {
+            activity.requestedOrientation = if (fullscreen) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                else entryOrientation ?: ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        controls = true
+        interaction++
+    }
     SideEffect { onExitFullscreenReady { if (fullscreen) toggleOrientation() } }
     fun playPause() { if (player.playWhenReady) { player.pause(); controls = true } else player.play(); interaction++ }
     fun load(url: String, at: Long = 0) { selectVideoTrack(player, null); selectedQuality = "自动"; effective = url; onUrl(url); failure = false; ready = false; buffering = true; scrubPosition = null; player.setMediaItem(MediaItem.fromUri(url), at); player.prepare(); player.playWhenReady = true }
