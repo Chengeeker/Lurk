@@ -39,19 +39,20 @@ class SubReplyPreviewTest {
 
     @Test fun likeAndMenuStayCloseWithSeparateTouchTargets() {
         val count = mutableIntStateOf(0)
+        val digits = mutableIntStateOf(1)
         var likes = 0
         var menus = 0
         compose.setContent {
             MaterialTheme {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    CommentFloorActions(count.intValue > 0, count.intValue, { likes++ }, { menus++ })
+                    CommentFloorActions(count.intValue > 0, count.intValue, digits.intValue, { likes++ }, { menus++ })
                 }
             }
         }
         val heart = compose.onNodeWithContentDescription("点赞", useUnmergedTree = true)
         val dots = compose.onNodeWithContentDescription("更多操作", useUnmergedTree = true)
         val menuX = dots.getUnclippedBoundsInRoot().left.value
-        for (n in listOf(0, 4, 99, 12345)) {
+        fun checkAlignment(n: Int, heartX: Float) {
             compose.runOnIdle { count.intValue = n }
             val likeTarget = compose.onNodeWithContentDescription("点赞").assertHasClickAction().getUnclippedBoundsInRoot()
             val moreTarget = compose.onNodeWithContentDescription("更多操作").assertHasClickAction().getUnclippedBoundsInRoot()
@@ -61,19 +62,35 @@ class SubReplyPreviewTest {
             }
             assertTrue(likeTarget.right.value <= moreTarget.left.value + .5f)
             assertEquals(menuX, dots.getUnclippedBoundsInRoot().left.value, .5f)
-            val end = if (n == 0) {
+            val icon = heart.getUnclippedBoundsInRoot()
+            assertEquals(heartX, icon.left.value, .5f)
+            if (n == 0) {
                 compose.onNodeWithText("0", useUnmergedTree = true).assertDoesNotExist()
-                heart.getUnclippedBoundsInRoot().right
             } else {
-                assertEquals(1, layout("$n").lineCount)
-                compose.onNodeWithText("$n", useUnmergedTree = true).getUnclippedBoundsInRoot().right
+                val number = compose.onNodeWithText("$n", useUnmergedTree = true).getUnclippedBoundsInRoot()
+                assertEquals(4f, number.left.value - icon.right.value, 1f)
+                assertTrue(number.right.value < menuX)
+                assertFalse(layout("$n").hasVisualOverflow)
             }
-            assertEquals(19f, menuX - end.value, 1.5f)
+        }
+        for (values in listOf(listOf(0, 4, 2, 1), listOf(0, 9, 10), listOf(0, 4, 99, 12345))) {
+            val posts = values.map { JSONObject().put("agree", JSONObject().put("agree_num", it)) }
+            compose.runOnIdle { digits.intValue = commentLikeDigits(posts) }
+            val heartX = heart.getUnclippedBoundsInRoot().left.value
+            if (digits.intValue == 1) assertEquals(49f, menuX - heartX, 1.5f)
+            values.forEach { checkAlignment(it, heartX) }
         }
         heart.performTouchInput { click(center) }
         compose.runOnIdle { assertEquals(1, likes); assertEquals(0, menus) }
         dots.performTouchInput { click(center) }
         compose.runOnIdle { assertEquals(1, likes); assertEquals(1, menus) }
+    }
+
+    @Test fun countColumnAllowsOnePendingLikeAtADigitBoundary() {
+        val post = JSONObject("""{"agree":{"agree_num":"99","has_agree":"0"}}""")
+        assertEquals(3, commentLikeDigits(listOf(post)))
+        post.getJSONObject("agree").put("has_agree", "1")
+        assertEquals(2, commentLikeDigits(listOf(post)))
     }
 
     @Test fun floorRendersStructuredEmojiBeforeOpeningReplies() {
