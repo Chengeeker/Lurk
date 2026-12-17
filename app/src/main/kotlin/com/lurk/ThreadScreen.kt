@@ -346,10 +346,11 @@ fun CommentFloor(tid: String, post: JSONObject, authorId: String, previewImages:
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) { Text(author.name, Modifier.weight(1f, false).feedbackClickable { open(Route("profile", author.id)) }, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis); LevelBadge(author.level); if (author.id == authorId) Text("楼主", Modifier.padding(start = 5.dp).background(Color(0x26FFC107), RoundedCornerShape(10.dp)).border(.6.dp, Color(0x99FFC107), RoundedCornerShape(10.dp)).padding(horizontal = 5.dp, vertical = 1.dp), fontSize = 9.sp, color = Color(0xFFFFC107), fontWeight = FontWeight.Bold) }
                 Spacer(Modifier.width(8.dp))
-                Row(Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).feedbackClickable { model.action { api, generation ->
-                    optimisticAgreement(liked to likes, { value -> if (model.stillCurrent(generation)) { liked = value.first; likes = value.second } }) { enabled -> api.agree(tid, post.s("id"), enabled) }
-                } }, verticalAlignment = Alignment.CenterVertically) { Icon(if (liked) Icons.Filled.Favorite else Icons.Rounded.FavoriteBorder, "点赞", Modifier.size(18.dp), tint = if (liked) Color(0xFFFF5252) else colors.outline); Spacer(Modifier.width(4.dp)); Text(if (likes > 0) "$likes" else "", Modifier.width(26.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (liked) Color(0xFFFF5252) else colors.outline) }
-                Spacer(Modifier.width(2.dp)); IconButton(onClick = tapFeedback(actions)) { Icon(Icons.Rounded.MoreHoriz, "更多操作", Modifier.size(18.dp), tint = colors.outline.copy(alpha = .7f)) }
+                CommentFloorActions(liked, likes, onLike = {
+                    model.action { api, generation ->
+                        optimisticAgreement(liked to likes, { value -> if (model.stillCurrent(generation)) { liked = value.first; likes = value.second } }) { enabled -> api.agree(tid, post.s("id"), enabled) }
+                    }
+                }, onMore = actions)
             }
             Text(listOf(relativeTime(post.s("time")), "第 ${post.s("floor")} 楼", author.ip.takeIf(String::isNotEmpty)?.let { "来自$it" }.orEmpty()).filter(String::isNotEmpty).joinToString(" · "), Modifier.padding(top = 2.dp), fontSize = 11.5.sp, color = colors.outline)
             Spacer(Modifier.height(6.dp)); PostContent(parseContent(post.opt("content")), author.name)
@@ -371,6 +372,28 @@ fun CommentFloor(tid: String, post: JSONObject, authorId: String, previewImages:
                 }
             } }
         }
+    }
+}
+
+@Composable
+internal fun RowScope.CommentFloorActions(liked: Boolean, likes: Int, onLike: () -> Unit, onMore: () -> Unit) {
+    val outline = MaterialTheme.colorScheme.outline
+    val tint = if (liked) Color(0xFFFF5252) else outline
+    // Keep the unused part of the tap target on the author side, away from the menu.
+    Row(
+        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .feedbackClickable(onClick = onLike).padding(end = 4.dp),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (liked) Icons.Filled.Favorite else Icons.Rounded.FavoriteBorder, "点赞", Modifier.size(18.dp), tint = tint)
+        if (likes > 0) {
+            Spacer(Modifier.width(4.dp))
+            Text("$likes", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = tint, maxLines = 1)
+        }
+    }
+    IconButton(onClick = tapFeedback(onMore), modifier = Modifier.size(48.dp)) {
+        Icon(Icons.Rounded.MoreHoriz, "更多操作", Modifier.size(18.dp), tint = outline.copy(alpha = .7f))
     }
 }
 

@@ -1,9 +1,14 @@
 package com.lurk
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -30,6 +35,46 @@ class SubReplyPreviewTest {
         compose.onNodeWithText(label, useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
         return results.single()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test fun likeAndMenuStayCloseWithSeparateTouchTargets() {
+        val count = mutableIntStateOf(0)
+        var likes = 0
+        var menus = 0
+        compose.setContent {
+            MaterialTheme {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    CommentFloorActions(count.intValue > 0, count.intValue, { likes++ }, { menus++ })
+                }
+            }
+        }
+        val heart = compose.onNodeWithContentDescription("点赞", useUnmergedTree = true)
+        val dots = compose.onNodeWithContentDescription("更多操作", useUnmergedTree = true)
+        val menuX = dots.getUnclippedBoundsInRoot().left.value
+        for (n in listOf(0, 4, 99, 12345)) {
+            compose.runOnIdle { count.intValue = n }
+            val likeTarget = compose.onNodeWithContentDescription("点赞").getTouchBoundsInRoot()
+            val moreTarget = compose.onNodeWithContentDescription("更多操作").getTouchBoundsInRoot()
+            for (target in listOf(likeTarget, moreTarget)) {
+                assertTrue(target.right.value - target.left.value >= 47.5f)
+                assertTrue(target.bottom.value - target.top.value >= 47.5f)
+            }
+            assertTrue(likeTarget.right.value <= moreTarget.left.value + .5f)
+            assertEquals(menuX, dots.getUnclippedBoundsInRoot().left.value, .5f)
+            val end = if (n == 0) {
+                compose.onNodeWithText("0", useUnmergedTree = true).assertDoesNotExist()
+                heart.getUnclippedBoundsInRoot().right
+            } else {
+                assertEquals(1, layout("$n").lineCount)
+                compose.onNodeWithText("$n", useUnmergedTree = true).getUnclippedBoundsInRoot().right
+            }
+            assertEquals(19f, menuX - end.value, 1.5f)
+        }
+        heart.performTouchInput { click(center) }
+        compose.runOnIdle { assertEquals(1, likes); assertEquals(0, menus) }
+        dots.performTouchInput { click(center) }
+        compose.runOnIdle { assertEquals(1, likes); assertEquals(1, menus) }
     }
 
     @Test fun floorRendersStructuredEmojiBeforeOpeningReplies() {
