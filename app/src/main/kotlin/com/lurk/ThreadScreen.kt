@@ -47,6 +47,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.em
@@ -231,6 +232,7 @@ fun ThreadScreen(tid: String, targetPid: String, back: () -> Unit) {
     var thread by pageState("thread") { JSONObject() }; var forum by pageState("forum") { JSONObject() }; var first by pageState("first") { JSONObject() }
     var count by pageState("count") { 0 }
     var likeDigits by pageState("commentLikeDigits") { 1 }
+    val likeNumberWidth = rememberLikeNumberWidth(likeDigits)
     val previewImages = remember(tid) { mutableStateMapOf<String, Map<String, JSONArray>>() }
     val previewLanes = remember(tid) { Semaphore(3) }
     var floor by remember { mutableStateOf<JSONObject?>(null) }; var actions by remember { mutableStateOf<JSONObject?>(null) }; var delete by remember { mutableStateOf<JSONObject?>(null) }
@@ -289,7 +291,7 @@ fun ThreadScreen(tid: String, targetPid: String, back: () -> Unit) {
                 Text("只看楼主", Modifier.height(48.dp).feedbackClickable { lz = !lz }.padding(horizontal = 4.dp).wrapContentHeight(Alignment.CenterVertically), fontSize = 13.5.sp, color = if (lz) colors.primary else colors.outline, fontWeight = if (lz) FontWeight.Bold else FontWeight.Normal)
                 Spacer(Modifier.weight(1f)); Text("正序", Modifier.height(48.dp).feedbackClickable { reverse = false }.padding(horizontal = 4.dp).wrapContentHeight(Alignment.CenterVertically), fontSize = 13.5.sp, fontWeight = if (!reverse) FontWeight.Bold else FontWeight.Normal, color = if (!reverse) colors.onSurface else colors.outline); Text("|", Modifier.padding(horizontal = 8.dp), fontSize = 13.sp, color = colors.outline.copy(alpha = .3f)); Text("倒序", Modifier.height(48.dp).feedbackClickable { reverse = true }.padding(horizontal = 4.dp).wrapContentHeight(Alignment.CenterVertically), fontSize = 13.5.sp, fontWeight = if (reverse) FontWeight.Bold else FontWeight.Normal, color = if (reverse) colors.onSurface else colors.outline)
             }
-        }) { post -> CommentFloor(tid, post, author.id, previewImages, previewLanes, { floor = post }, { actions = post }, likeDigits) } }
+        }) { post -> CommentFloor(tid, post, author.id, previewImages, previewLanes, { floor = post }, { actions = post }, likeNumberWidth) } }
             CompositionLocalProvider(LocalBackdrop provides backdrop) {
             ThreadBottomBar(agreement, item.replies, Modifier.align(Alignment.BottomCenter), { compose = true }, { model.toggleAgree(item) }, {
                 shareThread(context, item) { model.message("无法打开分享菜单") }
@@ -332,8 +334,25 @@ internal fun commentLikeDigits(comments: List<JSONObject>): Int = comments.maxOf
     (if (agree.flag("has_agree")) count else count + 1).toString().length
 } ?: 1
 
+private val likeNumberStyle = TextStyle(
+    fontSize = 12.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp, fontFeatureSettings = "tnum",
+)
+
 @Composable
-fun CommentFloor(tid: String, post: JSONObject, authorId: String, previewImages: MutableMap<String, Map<String, JSONArray>>, previewLanes: Semaphore, reply: () -> Unit, actions: () -> Unit, likeDigits: Int = 1) {
+internal fun rememberLikeNumberWidth(digits: Int): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    // Measure once per thread and font scale. Some system fonts lack tabular figures.
+    return remember(measurer, density, digits) {
+        val width = ('0'..'9').maxOf { digit ->
+            measurer.measure(digit.toString().repeat(digits), style = likeNumberStyle, maxLines = 1).size.width
+        }
+        with(density) { (width + 1).toDp() }
+    }
+}
+
+@Composable
+fun CommentFloor(tid: String, post: JSONObject, authorId: String, previewImages: MutableMap<String, Map<String, JSONArray>>, previewLanes: Semaphore, reply: () -> Unit, actions: () -> Unit, likeNumberWidth: Dp = rememberLikeNumberWidth(1)) {
     val model = LocalState.current; val open = LocalOpen.current; val colors = MaterialTheme.colorScheme
     val author = Author.parse(post.obj("author"))
     val haptics = LocalHapticFeedback.current
@@ -356,7 +375,7 @@ fun CommentFloor(tid: String, post: JSONObject, authorId: String, previewImages:
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) { Text(author.name, Modifier.weight(1f, false).feedbackClickable { open(Route("profile", author.id)) }, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis); LevelBadge(author.level); if (author.id == authorId) Text("楼主", Modifier.padding(start = 5.dp).background(Color(0x26FFC107), RoundedCornerShape(10.dp)).border(.6.dp, Color(0x99FFC107), RoundedCornerShape(10.dp)).padding(horizontal = 5.dp, vertical = 1.dp), fontSize = 9.sp, color = Color(0xFFFFC107), fontWeight = FontWeight.Bold) }
                 Spacer(Modifier.width(8.dp))
-                CommentFloorActions(liked, likes, likeDigits, onLike = {
+                CommentFloorActions(liked, likes, likeNumberWidth, onLike = {
                     model.action { api, generation ->
                         optimisticAgreement(liked to likes, { value -> if (model.stillCurrent(generation)) { liked = value.first; likes = value.second } }) { enabled -> api.agree(tid, post.s("id"), enabled) }
                     }
@@ -386,10 +405,9 @@ fun CommentFloor(tid: String, post: JSONObject, authorId: String, previewImages:
 }
 
 @Composable
-internal fun RowScope.CommentFloorActions(liked: Boolean, likes: Int, likeDigits: Int, onLike: () -> Unit, onMore: () -> Unit) {
+internal fun RowScope.CommentFloorActions(liked: Boolean, likes: Int, numberWidth: Dp, onLike: () -> Unit, onMore: () -> Unit) {
     val outline = MaterialTheme.colorScheme.outline
     val tint = if (liked) Color(0xFFFF5252) else outline
-    val numberWidth = with(LocalDensity.current) { 8.sp.toDp() * likeDigits }
     // Keep the unused part of the tap target on the author side, away from the menu.
     Row(
         Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
@@ -399,9 +417,8 @@ internal fun RowScope.CommentFloorActions(liked: Boolean, likes: Int, likeDigits
     ) {
         Icon(if (liked) Icons.Filled.Favorite else Icons.Rounded.FavoriteBorder, "点赞", Modifier.size(18.dp), tint = tint)
         Spacer(Modifier.width(4.dp))
-        Box(Modifier.width(numberWidth)) {
-            if (likes > 0) Text("$likes", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = tint, maxLines = 1)
-        }
+        if (likes > 0) Text("$likes", Modifier.width(numberWidth), style = likeNumberStyle, color = tint, maxLines = 1)
+        else Spacer(Modifier.width(numberWidth))
     }
     IconButton(onClick = tapFeedback(onMore), modifier = Modifier.size(48.dp)) {
         Icon(Icons.Rounded.MoreHoriz, "更多操作", Modifier.size(18.dp), tint = outline.copy(alpha = .7f))

@@ -45,7 +45,7 @@ class SubReplyPreviewTest {
         compose.setContent {
             MaterialTheme {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    CommentFloorActions(count.intValue > 0, count.intValue, digits.intValue, { likes++ }, { menus++ })
+                    CommentFloorActions(count.intValue > 0, count.intValue, rememberLikeNumberWidth(digits.intValue), { likes++ }, { menus++ })
                 }
             }
         }
@@ -70,14 +70,14 @@ class SubReplyPreviewTest {
                 val number = compose.onNodeWithText("$n", useUnmergedTree = true).getUnclippedBoundsInRoot()
                 assertEquals(4f, number.left.value - icon.right.value, 1f)
                 assertTrue(number.right.value < menuX)
-                assertFalse(layout("$n").hasVisualOverflow)
+                assertFalse("Count $n must fit the shared column", layout("$n").hasVisualOverflow)
             }
         }
         for (values in listOf(listOf(0, 4, 2, 1), listOf(0, 9, 10), listOf(0, 4, 99, 12345))) {
             val posts = values.map { JSONObject().put("agree", JSONObject().put("agree_num", it)) }
             compose.runOnIdle { digits.intValue = commentLikeDigits(posts) }
             val heartX = heart.getUnclippedBoundsInRoot().left.value
-            if (digits.intValue == 1) assertEquals(49f, menuX - heartX, 1.5f)
+            if (digits.intValue == 1) assertTrue("Single digit spacing", menuX - heartX in 45f..56f)
             values.forEach { checkAlignment(it, heartX) }
         }
         heart.performTouchInput { click(center) }
