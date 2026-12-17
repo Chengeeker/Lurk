@@ -37,7 +37,6 @@ class SubReplyPreviewTest {
         return results.single()
     }
 
-    @OptIn(ExperimentalTestApi::class)
     @Test fun likeAndMenuStayCloseWithSeparateTouchTargets() {
         val count = mutableIntStateOf(0)
         var likes = 0
@@ -54,8 +53,8 @@ class SubReplyPreviewTest {
         val menuX = dots.getUnclippedBoundsInRoot().left.value
         for (n in listOf(0, 4, 99, 12345)) {
             compose.runOnIdle { count.intValue = n }
-            val likeTarget = compose.onNodeWithContentDescription("点赞").getTouchBoundsInRoot()
-            val moreTarget = compose.onNodeWithContentDescription("更多操作").getTouchBoundsInRoot()
+            val likeTarget = compose.onNodeWithContentDescription("点赞").assertHasClickAction().getUnclippedBoundsInRoot()
+            val moreTarget = compose.onNodeWithContentDescription("更多操作").assertHasClickAction().getUnclippedBoundsInRoot()
             for (target in listOf(likeTarget, moreTarget)) {
                 assertTrue(target.right.value - target.left.value >= 47.5f)
                 assertTrue(target.bottom.value - target.top.value >= 47.5f)
