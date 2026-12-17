@@ -37,6 +37,7 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.em
@@ -58,22 +59,41 @@ import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
 import org.json.JSONObject
 
-@Composable
-fun RichText(segments: List<Segment>, modifier: Modifier = Modifier, preview: Boolean = false, fontSize: Float = 15f, height: Float? = 1.55f) {
-    val haptics = LocalHapticFeedback.current
-    val open = LocalOpen.current
-    val color = MaterialTheme.colorScheme.primary
+// Match #(name) before #topic# so the next emoji's '#' is not consumed as a closing hashtag.
+private val richTextToken = Regex(
+    "https?://[^\\s<>]+|@[a-zA-Z0-9_\\u4e00-\\u9fa5]+|#\\([^\\n)]+\\)|#[^#\\n]+#|\\[[^\\n\\]]+\\]|image[_ ]emoticon\\s*\\d*",
+    RegexOption.IGNORE_CASE,
+)
+
+private data class RichContent(
+    val text: AnnotatedString,
+    val inline: Map<String, InlineTextContent>,
+    val hasLinks: Boolean,
+)
+
+private fun buildRichContent(
+    segments: List<Segment>,
+    fontSize: Float,
+    color: Color,
+    author: String? = null,
+    open: ((Route) -> Unit)? = null,
+): RichContent {
     val inline = mutableMapOf<String, InlineTextContent>()
     val text = buildAnnotatedString {
+        if (author != null) withStyle(SpanStyle(color = color, fontWeight = FontWeight.Bold)) { append("$author: ") }
         fun emoji(label: String, url: String) {
             val key = "emoji:${inline.size}"
-            val size = if (preview) 18.225.sp else (fontSize * 1.35f).coerceIn(18f, 24f).sp
+            val size = (fontSize * 1.35f).coerceIn(18f, 24f).sp
             inline[key] = InlineTextContent(Placeholder((size.value + 3).sp, size, PlaceholderVerticalAlign.Center)) { AsyncImage(url, label, Modifier.fillMaxSize().padding(horizontal = 1.5.dp)) }
             appendInlineContent(key, label)
         }
         fun link(label: String, route: Route, underline: Boolean = false) {
+            // The whole collapsed reply opens the sheet, including mentions and URLs.
+            if (open == null) {
+                append(label)
+                return
+            }
             withLink(LinkAnnotation.Clickable(label, TextLinkStyles(SpanStyle(color = color, textDecoration = if (underline) TextDecoration.Underline else null))) {
-                haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                 open(route)
             }) { append(label) }
         }
@@ -84,7 +104,7 @@ fun RichText(segments: List<Segment>, modifier: Modifier = Modifier, preview: Bo
             else {
                 val raw = plainText(segment.text, false)
                 var offset = 0
-                Regex("https?://[^\\s<>]+|@[a-zA-Z0-9_\\u4e00-\\u9fa5]+|#[^#\\n]+#|#\\([^\\n)]+\\)|\\[[^\\n\\]]+\\]|image[_ ]emoticon\\s*\\d*", RegexOption.IGNORE_CASE).findAll(raw).forEach { match ->
+                richTextToken.findAll(raw).forEach { match ->
                     append(raw.substring(offset, match.range.first))
                     val token = match.value
                     when {
@@ -100,7 +120,31 @@ fun RichText(segments: List<Segment>, modifier: Modifier = Modifier, preview: Bo
             }
         }
     }
-    val links = segments.any { it.link.isNotEmpty() || it.text.contains("http", true) }
+    return RichContent(text, inline, segments.any { it.link.isNotEmpty() || it.text.contains("http", true) })
+}
+
+@Composable
+internal fun SubReplyPreview(author: String, segments: List<Segment>) {
+    val colors = MaterialTheme.colorScheme
+    val primary = colors.primary
+    val (text, inline, links) = remember(author, segments, primary) {
+        buildRichContent(segments, 12f, primary, author)
+    }
+    Text(
+        text, Modifier.padding(vertical = 1.dp), fontSize = 12.sp, color = colors.onSurfaceVariant,
+        inlineContent = inline, maxLines = if (links) Int.MAX_VALUE else 2,
+        overflow = if (links) androidx.compose.ui.text.style.TextOverflow.Clip else androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+fun RichText(segments: List<Segment>, modifier: Modifier = Modifier, preview: Boolean = false, fontSize: Float = 15f, height: Float? = 1.55f) {
+    val haptics = LocalHapticFeedback.current
+    val open = LocalOpen.current
+    val (text, inline, links) = buildRichContent(segments, if (preview) 13.5f else fontSize, MaterialTheme.colorScheme.primary) { route ->
+        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+        open(route)
+    }
     if (text.isNotBlank()) SelectionContainer { Text(text, modifier,
         style = if (preview) MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 1.45.em, color = MaterialTheme.colorScheme.onSurfaceVariant) else MaterialTheme.typography.bodyLarge.copy(fontSize = fontSize.sp, lineHeight = height?.em ?: androidx.compose.ui.unit.TextUnit.Unspecified),
         maxLines = if (preview && !links) 3 else Int.MAX_VALUE, inlineContent = inline, overflow = if (preview && !links) androidx.compose.ui.text.style.TextOverflow.Ellipsis else androidx.compose.ui.text.style.TextOverflow.Clip) }

@@ -356,12 +356,10 @@ fun CommentFloor(tid: String, post: JSONObject, authorId: String, previewImages:
             if (count > 0) Surface(onClick = tapFeedback(reply), color = colors.surfaceContainerLow, shape = RoundedCornerShape(8.dp), modifier = Modifier.padding(top = 8.dp)) { Column(Modifier.fillMaxWidth().padding(8.dp)) {
                 previewRows.forEach { row ->
                     val content = expandHtmlImages(parseContent(previewImages[postId]?.get(row.s("id")) ?: row.opt("content")))
-                    val media = if (hidePreviewImages) emptyList() else content.mapNotNull { it.media?.copy(folderName = Author.parse(row.obj("author")).name) }
+                    val replyAuthor = Author.parse(row.obj("author")).name
+                    val media = if (hidePreviewImages) emptyList() else content.mapNotNull { it.media?.copy(folderName = replyAuthor) }
                     val galleryScope = remember(row.s("id")) { Any() }
-                    Text(androidx.compose.ui.text.buildAnnotatedString {
-                    pushStyle(androidx.compose.ui.text.SpanStyle(color = colors.primary, fontWeight = FontWeight.Bold)); append("${Author.parse(row.obj("author")).name}: "); pop()
-                    append(content.joinToString("") { it.text })
-                }, Modifier.padding(vertical = 1.dp), fontSize = 12.sp, color = colors.onSurfaceVariant, maxLines = if (row.toString().contains("http")) Int.MAX_VALUE else 2, overflow = if (row.toString().contains("http")) TextOverflow.Clip else TextOverflow.Ellipsis)
+                    SubReplyPreview(replyAuthor, content)
                     SubReplyPictures(media, galleryScope)
                 }
                 Spacer(Modifier.height(4.dp)); Text("共 $count 条回复 >", fontSize = 11.sp, color = colors.primary, fontWeight = FontWeight.Bold)

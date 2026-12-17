@@ -24,8 +24,12 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platforms;android-37.2 build-tools;37.0.0'
-      - name: Build, lint, and test the gallery
-        run: bash ./gradlew --no-daemon -PciUnsignedRelease=true :app:lintVitalRelease :app:assembleRelease :app:testDebugUnitTest --tests '*GallerySettlementTest' --tests '*AppearanceTest.classicRefreshShowsCompletionThenReturnsContentToItsOrigin' --tests '*MyProfileLoadTest' --tests '*GalleryTransitionTest' --tests '*GalleryEdgeTest' --tests '*LurkFrostedHeaderTest.frostedHeadingLeavesTheLastRowContinuousInBothThemes' --tests '*PostMenuGlassTest' --tests '*FeedPrefetchTest' --tests '*SyncedNavigationGlassTest.composeBackdropSeparatesDarkMaterialsAndCanSwitchBack' --tests '*FeedTailTest' --tests '*GlassStoreTest' --tests '*UnifiedGlassChoiceTest' --tests '*FilterScrollTest' --tests '*GalleryRapidReopenTest'
+      - name: Build, lint, and run regression tests
+        run: >-
+          bash ./gradlew --no-daemon -PciUnsignedRelease=true :app:lintVitalRelease :app:assembleRelease :app:testDebugUnitTest
+          --tests '*GallerySettlementTest' --tests '*AppearanceTest.classicRefreshShowsCompletionThenReturnsContentToItsOrigin' --tests '*MyProfileLoadTest' --tests '*GalleryTransitionTest' --tests '*GalleryEdgeTest' --tests '*LurkFrostedHeaderTest.frostedHeadingLeavesTheLastRowContinuousInBothThemes' --tests '*PostMenuGlassTest' --tests '*FeedPrefetchTest' --tests '*SyncedNavigationGlassTest.composeBackdropSeparatesDarkMaterialsAndCanSwitchBack' --tests '*FeedTailTest' --tests '*GlassStoreTest' --tests '*UnifiedGlassChoiceTest' --tests '*FilterScrollTest' --tests '*GalleryRapidReopenTest'
+          --tests '*SubReplyPreviewTest' --tests '*ProtocolTest.replyPreviewUsesWebImagesOnlyForMatchingReplyIds'
+          --tests '*ProtocolTest.htmlImagesRemainMediaAndEmojiStaysText' --tests '*ProtocolTest.mixedContentRetainsStringsAndLinksInOrder'
       - name: Report menu regression failures
         if: failure()
         run: |

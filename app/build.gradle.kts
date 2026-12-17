@@ -10,9 +10,9 @@ android {
         applicationId = "com.lurk"
         minSdk = 24
         targetSdk = 36
-        versionCode = 126
+        versionCode = 127
         // Resume normal patch versions after the approved Compose release.
-        versionName = "3.2.0"
+        versionName = "3.2.1"
         ndk { abiFilters += "arm64-v8a" }
     }
     compileOptions {

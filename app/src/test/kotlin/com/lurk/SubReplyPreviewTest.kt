@@ -1,0 +1,95 @@
+package com.lurk
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.sync.Semaphore
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = android.app.Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class SubReplyPreviewTest {
+    @get:Rule val compose = createComposeRule()
+
+    private fun layout(label: String): TextLayoutResult {
+        val results = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(label, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+        return results.single()
+    }
+
+    @Test fun floorRendersStructuredEmojiBeforeOpeningReplies() {
+        val post = JSONObject("""{
+            "id":"20","floor":2,"author":{"name_show":"层主"},
+            "sub_post_list":{"sub_post_number":1,"sub_post_list":[
+                {"id":"21","author":{"name_show":"吧友"},"content":[
+                    {"type":0,"text":"试试。"},{"type":2,"text":"image_emoticon25","c":"滑稽"}
+                ]}
+            ]}
+        }""")
+        var opened = false
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalState provides viewModel<LurkState>()) {
+                    CommentFloor("1", post, "1", mutableMapOf(), Semaphore(1), { opened = true }, {})
+                }
+            }
+        }
+        // The fallback string alone also matches the old plain Text. Check the actual inline layout.
+        val result = layout("吧友: 试试。滑稽")
+        assertEquals(1, result.placeholderRects.filterNotNull().size)
+        assertEquals(2, result.layoutInput.maxLines)
+        assertFalse(opened)
+        compose.onNodeWithContentDescription("滑稽", useUnmergedTree = true)
+            .performTouchInput { click(center) }
+        compose.runOnIdle { assertTrue(opened) }
+    }
+
+    @Test fun adjacentShortcodesAndHtmlEmojiMatchExpandedText() {
+        val content = expandHtmlImages(listOf(Segment("#(滑稽)#(哈哈)<img src='image_emoticon25.png'>🙂")))
+        compose.setContent {
+            MaterialTheme {
+                Column {
+                    SubReplyPreview("甲", content)
+                    RichText(content)
+                }
+            }
+        }
+        val text = "#(滑稽)#(哈哈)[滑稽]🙂"
+        for (label in listOf("甲: $text", text)) {
+            assertEquals(3, layout(label).placeholderRects.filterNotNull().size)
+        }
+    }
+
+    @Test fun linkKeepsAllLinesAndTapsBelongToTheReplySheet() {
+        val url = "https://example.com/reply"
+        var opened = false
+        compose.setContent {
+            MaterialTheme {
+                Surface(onClick = { opened = true }) {
+                    SubReplyPreview("乙", listOf(Segment("@甲\n第二行\n"), Segment(url, link = url)))
+                }
+            }
+        }
+        val text = "乙: @甲\n第二行\n$url"
+        val result = layout(text)
+        assertTrue(result.lineCount >= 3)
+        assertTrue(result.layoutInput.text.getLinkAnnotations(0, text.length).isEmpty())
+        compose.onNodeWithText(text, useUnmergedTree = true).performTouchInput { click(center) }
+        compose.runOnIdle { assertTrue(opened) }
+    }
+}
