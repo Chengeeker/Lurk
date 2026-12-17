@@ -53,10 +53,38 @@ class SubReplyPreviewTest {
         val result = layout("吧友: 试试。滑稽")
         assertEquals(1, result.placeholderRects.filterNotNull().size)
         assertEquals(2, result.layoutInput.maxLines)
+        compose.onNodeWithText("共 1 条回复", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("查看回复", useUnmergedTree = true).assertDoesNotExist()
         assertFalse(opened)
         compose.onNodeWithContentDescription("滑稽", useUnmergedTree = true)
             .performTouchInput { click(center) }
         compose.runOnIdle { assertTrue(opened) }
+    }
+
+    @Test fun totalReplyCountControlsTheFooterEvenWhenPreviewsAreIncomplete() {
+        val multiple = JSONObject("""{
+            "id":"30","floor":3,"sub_post_list":{"sub_post_number":2,"sub_post_list":[
+                {"id":"31","author":{"name_show":"甲"},"content":"第一条"}
+            ]}
+        }""")
+        val missing = JSONObject("""{"id":"40","floor":4,"sub_post_number":1}""")
+        var opened = ""
+        compose.setContent {
+            MaterialTheme {
+                CompositionLocalProvider(LocalState provides viewModel<LurkState>()) {
+                    Column {
+                        for (post in listOf(multiple, missing)) {
+                            CommentFloor("1", post, "1", mutableMapOf(), Semaphore(1), { opened = post.s("id") }, {})
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("共 1 条回复", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("共 2 条回复 >", useUnmergedTree = true).performTouchInput { click(center) }
+        compose.runOnIdle { assertEquals("30", opened) }
+        compose.onNodeWithText("查看回复", useUnmergedTree = true).performTouchInput { click(center) }
+        compose.runOnIdle { assertEquals("40", opened) }
     }
 
     @Test fun adjacentShortcodesAndHtmlEmojiMatchExpandedText() {

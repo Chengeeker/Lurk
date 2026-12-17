@@ -362,7 +362,13 @@ fun CommentFloor(tid: String, post: JSONObject, authorId: String, previewImages:
                     SubReplyPreview(replyAuthor, content)
                     SubReplyPictures(media, galleryScope)
                 }
-                Spacer(Modifier.height(4.dp)); Text("共 $count 条回复 >", fontSize = 11.sp, color = colors.primary, fontWeight = FontWeight.Bold)
+                if (count > 1 || previewRows.isEmpty()) {
+                    if (previewRows.isNotEmpty()) Spacer(Modifier.height(4.dp))
+                    Text(
+                        if (count > 1) "共 $count 条回复 >" else "查看回复",
+                        fontSize = 11.sp, color = colors.primary, fontWeight = FontWeight.Bold,
+                    )
+                }
             } }
         }
     }
