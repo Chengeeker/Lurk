@@ -80,9 +80,9 @@ fun OriginalSettingsHome(back: () -> Unit) {
             Text("关于与支持", Modifier.padding(start = 16.dp, bottom = 12.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SettingsSectionCard {
                 SettingsRow("检查更新", Icons.Outlined.SystemUpdate, onClick = appInfo.check)
-                SettingsRow("关于应用", Icons.Outlined.Info) { about = true }
                 SettingsRow("开放源代码许可", Icons.Outlined.Description, onClick = appInfo.licenses)
                 SettingsRow("隐私政策", Icons.Outlined.PrivacyTip, onClick = appInfo.privacy)
+                SettingsRow("关于应用", Icons.Outlined.Info) { about = true }
             }
         }
     }
