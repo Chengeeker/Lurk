@@ -40,6 +40,7 @@ fun OriginalSwitch(title: String, key: String, icon: ImageVector, default: Boole
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OriginalSettingsHome(back: () -> Unit) {
+    val appInfo = dev.chengeeker.appinfo.rememberAppInfo()
     val model = LocalState.current; val open = LocalOpen.current; val context = LocalContext.current
     var about by remember { mutableStateOf(false) }
     var export by remember { mutableStateOf(false) }
@@ -77,7 +78,12 @@ fun OriginalSettingsHome(back: () -> Unit) {
             }
             Spacer(Modifier.height(32.dp))
             Text("关于与支持", Modifier.padding(start = 16.dp, bottom = 12.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            SettingsSectionCard { SettingsRow("关于 Lurk", Icons.Outlined.Info) { about = true } }
+            SettingsSectionCard {
+                SettingsRow("检查更新", Icons.Outlined.SystemUpdate, onClick = appInfo.check)
+                SettingsRow("关于应用", Icons.Outlined.Info) { about = true }
+                SettingsRow("开放源代码许可", Icons.Outlined.Description, onClick = appInfo.licenses)
+                SettingsRow("隐私政策", Icons.Outlined.PrivacyTip, onClick = appInfo.privacy)
+            }
         }
     }
     if (checking) androidx.compose.ui.window.Dialog(onDismissRequest = {}) { Card { Row(Modifier.padding(horizontal = 28.dp, vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(); Spacer(Modifier.width(18.dp)); Text("正在检测凭据有效性...", fontSize = 14.sp) } } }
