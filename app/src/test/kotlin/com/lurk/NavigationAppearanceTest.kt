@@ -273,15 +273,17 @@ class NavigationAppearanceTest {
             compose.runOnIdle { job = scope.launch { pager.scrollToPage(2, offset); pager.scroll { with(fling) { performFling(0f) {} } } } }
             compose.mainClock.advanceTimeBy(64)
             compose.runOnIdle { assertTrue(kotlin.math.abs(pager.currentPageOffsetFraction) < .3f); assertFalse(job.isCompleted) }
-            compose.mainClock.advanceTimeBy(160)
+            // With no launch velocity, a 0.3-page correction takes 300 ms plus frame rounding.
+            compose.mainClock.advanceTimeUntil(timeoutMillis = 336) { job.isCompleted }
             compose.runOnIdle { assertEquals(2, pager.currentPage); assertEquals(0f, pager.currentPageOffsetFraction, .001f); assertTrue(job.isCompleted) }
         }
         lateinit var moving: Job
         compose.runOnIdle { moving = scope.launch { pager.scrollToPage(2, .4f); pager.scroll { with(fling) { performFling(0f) {} } } } }
         compose.mainClock.advanceTimeBy(48)
         compose.runOnIdle { moving.cancel(); scope.launch { pager.scrollToPage(5, -.2f) } }
-        compose.mainClock.advanceTimeBy(200)
-        compose.runOnIdle { assertEquals(5, pager.currentPage); assertEquals(-.2f, pager.currentPageOffsetFraction, .001f) }
+        // Wait past the original 0.4-page fling to catch a stale completion.
+        compose.mainClock.advanceTimeBy(440)
+        compose.runOnIdle { assertTrue(moving.isCancelled); assertEquals(5, pager.currentPage); assertEquals(-.2f, pager.currentPageOffsetFraction, .001f) }
     }
 
     @Test fun restingAndDraggingUseDifferentGlyphAndGlassLayers() {
