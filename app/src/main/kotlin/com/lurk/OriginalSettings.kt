@@ -40,7 +40,7 @@ fun OriginalSwitch(title: String, key: String, icon: ImageVector, default: Boole
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OriginalSettingsHome(back: () -> Unit) {
-    val appInfo = dev.chengeeker.appinfo.rememberAppInfo()
+    val appInfo = dev.chengeeker.appinfo.rememberAppInfo(tapFeedback {})
     val model = LocalState.current; val open = LocalOpen.current; val context = LocalContext.current
     var about by remember { mutableStateOf(false) }
     var export by remember { mutableStateOf(false) }
