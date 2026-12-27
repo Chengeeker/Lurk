@@ -8,4 +8,4 @@ An Android reading app built with Kotlin, Jetpack Compose, and Material 3.
 
 Android 7.0+ · ARM64
 
-[Build guide](DEVELOPMENT.md) · [MIT License](LICENSE) · [Third-party notices](third_party)
+[Build guide](DEVELOPMENT.md) · [MITNC-1.0 License](LICENSE) · [Third-party notices](third_party)
