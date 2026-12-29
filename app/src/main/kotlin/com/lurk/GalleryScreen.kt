@@ -24,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -369,10 +370,7 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
                     alpha = scrim
                 }.drawWithContent {
                     val exclude = hostBounds.translate(-curOverlay.topLeft)
-                    androidx.compose.ui.graphics.drawscope.clipPath(
-                        Path().apply { addRect(exclude) },
-                        ClipOp.Difference,
-                    ) { drawRect(Color.Black) }
+                    clipPath(Path().apply { addRect(exclude) }, ClipOp.Difference) { drawRect(Color.Black) }
                 })
             }
             if ((playerMounted || openingFinished) && !(returning && media[pager.currentPage].isVideo)) HorizontalPager(
