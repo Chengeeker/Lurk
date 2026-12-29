@@ -257,7 +257,7 @@ fun ThreadScreen(tid: String, targetPid: String, back: () -> Unit) {
             IconButton(onClick = tapFeedback { menu = true }) { Icon(Icons.Rounded.MoreVert, "更多") }
         }, colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Color.Transparent), expandedHeight = 56.dp, windowInsets = WindowInsets.statusBars)
     }) {
-        Box(Modifier.weight(1f)) { Box(Modifier.fillMaxSize().then(if (backdrop != null) Modifier.backdropSource(backdrop) else Modifier).background(colors.background)) { PagedContent(identity = "threadComments", reloadKey = "$lz:$reverse:$refresh", targetId = targetPid, bottomPadding = 100, listState = listState, load = { page ->
+        Box(Modifier.weight(1f)) { Box(Modifier.fillMaxSize().then(if (backdrop != null) Modifier.backdropSource(backdrop) else Modifier).background(colors.background)) { CompositionLocalProvider(LocalGalleryBackdrop provides (backdrop ?: LocalGalleryBackdrop.current)) { PagedContent(identity = "threadComments", reloadKey = "$lz:$reverse:$refresh", targetId = targetPid, bottomPadding = 100, listState = listState, load = { page ->
             val data = model.api.detail(tid, page, lz, reverse)
             thread = data.obj("thread"); forum = data.obj("forum")
             val posts = resolvePostAuthors(data)
@@ -291,9 +291,9 @@ fun ThreadScreen(tid: String, targetPid: String, back: () -> Unit) {
                 Text("只看楼主", Modifier.height(48.dp).feedbackClickable { lz = !lz }.padding(horizontal = 4.dp).wrapContentHeight(Alignment.CenterVertically), fontSize = 13.5.sp, color = if (lz) colors.primary else colors.outline, fontWeight = if (lz) FontWeight.Bold else FontWeight.Normal)
                 Spacer(Modifier.weight(1f)); Text("正序", Modifier.height(48.dp).feedbackClickable { reverse = false }.padding(horizontal = 4.dp).wrapContentHeight(Alignment.CenterVertically), fontSize = 13.5.sp, fontWeight = if (!reverse) FontWeight.Bold else FontWeight.Normal, color = if (!reverse) colors.onSurface else colors.outline); Text("|", Modifier.padding(horizontal = 8.dp), fontSize = 13.sp, color = colors.outline.copy(alpha = .3f)); Text("倒序", Modifier.height(48.dp).feedbackClickable { reverse = true }.padding(horizontal = 4.dp).wrapContentHeight(Alignment.CenterVertically), fontSize = 13.5.sp, fontWeight = if (reverse) FontWeight.Bold else FontWeight.Normal, color = if (reverse) colors.onSurface else colors.outline)
             }
-        }) { post -> CommentFloor(tid, post, author.id, previewImages, previewLanes, { floor = post }, { actions = post }, likeNumberWidth) } }
+        }) { post -> CommentFloor(tid, post, author.id, previewImages, previewLanes, { floor = post }, { actions = post }, likeNumberWidth) } } }
             CompositionLocalProvider(LocalBackdrop provides backdrop) {
-            ThreadBottomBar(agreement, item.replies, Modifier.align(Alignment.BottomCenter), { compose = true }, { model.toggleAgree(item) }, {
+            ThreadBottomBar(agreement, item.replies, Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = LocalGalleryOrigins.current.chromeAlpha }, { compose = true }, { model.toggleAgree(item) }, {
                 shareThread(context, item) { model.message("无法打开分享菜单") }
             }, { scope.launch { listState.animateScrollToItem(0, postHeight) } })
             }

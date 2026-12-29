@@ -201,7 +201,7 @@ fun LurkApp(incoming: String?, consumeIncoming: () -> Unit) {
                             source != null -> 80.dp
                             else -> 0.dp
                         }
-                        CompositionLocalProvider(LocalOpen provides fromList, LocalSelectedThread provides thread?.id?.takeIf { pair != null }) {
+                        CompositionLocalProvider(LocalOpen provides fromList, LocalSelectedThread provides thread?.id?.takeIf { pair != null }, LocalGalleryBackdrop provides backdrop) {
                         Box(Modifier.fillMaxSize().padding(bottom = reserved).backdropSource(backdrop)) {
                         AnimatedContent(targetState = target, contentKey = { it.route?.entry ?: "tab:${it.tab}" }, transitionSpec = {
                             if (targetState.depth > initialState.depth) slideInHorizontally(tween(320, easing = CubicBezierEasing(.215f, .61f, .355f, 1f))) { it * routeDirection } togetherWith fadeOut(tween(320), targetAlpha = 1f)
@@ -243,7 +243,7 @@ fun LurkApp(incoming: String?, consumeIncoming: () -> Unit) {
                         }
                         }
                         }
-                        if (navigation) Box(Modifier.align(Alignment.BottomCenter).readingSlide(homeBars, top = false).then(if (!floating || model.store.bool("key_use_liquid_glass_effect")) Modifier else Modifier.navigationBarsPadding())) { OriginalNavigation(tab, dark, chooseTab) }
+                        if (navigation) Box(Modifier.align(Alignment.BottomCenter).readingSlide(homeBars, top = false).graphicsLayer { alpha = LocalGalleryOrigins.current.chromeAlpha }.then(if (!floating || model.store.bool("key_use_liquid_glass_effect")) Modifier else Modifier.navigationBarsPadding())) { OriginalNavigation(tab, dark, chooseTab) }
                         }
                         if (thread != null) key(thread.entry, model.accountGeneration) {
                             val session = pageSessions.getOrPut(thread.entry) { PageSession() }
@@ -263,6 +263,7 @@ fun LurkApp(incoming: String?, consumeIncoming: () -> Unit) {
                             }.backdropSource(detailBackdrop)) {
                                 savedPages.SaveableStateProvider(thread.entry) {
                                     CompositionLocalProvider(LocalPage provides session, LocalBackdrop provides detailBackdrop,
+                                        LocalGalleryBackdrop provides detailBackdrop,
                                         LocalThreadWidth provides pair?.detail) {
                                         Surface(Modifier.fillMaxSize().navigationBarsPadding(), color = scheme.background) {
                                             ThreadScreen(thread.id, thread.extra) { if (stack.lastOrNull() == thread) pop() }

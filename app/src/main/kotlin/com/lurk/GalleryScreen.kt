@@ -42,6 +42,7 @@ import kotlin.math.*
 data class GalleryOrigin(val rect: Rect, val item: Media, val radius: Float, val crop: Boolean, val scope: Any, val index: Int, val image: () -> Drawable?) {
     internal var layout: LayoutCoordinates? = null
     internal var header: GalleryHeader? = null
+    internal var backdrop: BackdropSource? = null
 
     // A reply sheet may be in a different window. The overlay uses screen coordinates.
     internal fun anchor(overlay: Rect): GalleryAnchor? {
@@ -72,14 +73,19 @@ class GalleryOrigins {
     private var hidingOwner: Any? = null
     internal var retainedHeight by mutableFloatStateOf(0f)
         private set
+    internal var chromeAlpha by mutableFloatStateOf(1f)
+        private set
     fun hide(owner: Any, key: String) = hide(owner, key, 0f)
     internal fun hide(owner: Any, key: String, strip: Float) {
         hidingOwner = owner
         retainedHeight = strip
         hidden = key
     }
+    internal fun updateChromeAlpha(owner: Any, alpha: Float) {
+        if (hidingOwner === owner) chromeAlpha = alpha.coerceIn(0f, 1f)
+    }
     fun reveal(owner: Any) {
-        if (hidingOwner === owner) { hidingOwner = null; hidden = null; retainedHeight = 0f }
+        if (hidingOwner === owner) { hidingOwner = null; hidden = null; retainedHeight = 0f; chromeAlpha = 1f }
     }
     fun returnTarget(scope: Any, index: Int, original: String, viewport: Rect) =
         sources.entries.firstOrNull { (_, source) ->
@@ -95,6 +101,7 @@ internal fun GalleryThumbnail(
 ) {
     val registry = LocalGalleryOrigins.current; val open = LocalMedia.current
     val galleryHeader = LocalGalleryHeader.current
+    val galleryBackdrop = LocalGalleryBackdrop.current
     val key = remember(galleryScope, index, url) { java.util.UUID.randomUUID().toString() }; val density = LocalDensity.current
     var drawable by remember(key) { mutableStateOf<Drawable?>(null) }
     DisposableEffect(key) { onDispose { registry.sources.remove(key) } }
@@ -103,12 +110,10 @@ internal fun GalleryThumbnail(
             with(density) { radius.dp.toPx() }, crop, galleryScope, index) { drawable }.apply {
             layout = it
             header = galleryHeader
+            backdrop = galleryBackdrop
         }
     }.drawWithContent {
         if (registry.hidden != key) drawContent()
-        else if (registry.retainedHeight > 0f) {
-            clipRect(bottom = registry.retainedHeight.coerceAtMost(size.height)) { this@drawWithContent.drawContent() }
-        }
     }.feedbackClickable {
         registry.selected = key
         open(media, index)
@@ -313,13 +318,63 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
             val showHero = (opening || returning) && !landed && imageFlight != null
             val anchorKey = sourceKey
             val strip = imageFlight?.anchor?.retainedHeight ?: 0f
+            val sourceOriginObj = anchorKey?.let { registry.sources[it] }
+            val hostPage = sourceOriginObj?.backdrop?.takeIf {
+                showHero && it.coordinates?.isAttached == true && it.screenOrigin.isSpecified
+            }
+            val hostBounds = hostPage?.boundsOnScreen()
+            val hostedFlight = hostPage != null && hostBounds != null
+            val curOverlay = overlayBounds
+            val splitOverflow = hostedFlight && curOverlay != null && (
+                hostBounds.left > curOverlay.left + 1f || hostBounds.right < curOverlay.right - 1f ||
+                hostBounds.top > curOverlay.top + 1f || hostBounds.bottom < curOverlay.bottom - 1f
+            )
+            val painter = remember { GalleryFlightPainter() }
             SideEffect {
-                if (showHero && anchorKey != null) registry.hide(hidingOwner, anchorKey, strip)
-                else registry.reveal(hidingOwner)
+                if (showHero && anchorKey != null) {
+                    registry.hide(hidingOwner, anchorKey, strip)
+                    registry.updateChromeAlpha(hidingOwner, galleryChromeAlpha(galleryBackdropAlpha(motion.position)))
+                } else {
+                    registry.reveal(hidingOwner)
+                }
+            }
+            DisposableEffect(hostPage, hostedFlight, imageFlight, exitPath, curOverlay) {
+                val draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = {
+                    val pageOrigin = hostPage?.screenOrigin ?: Offset.Zero
+                    val shift = (curOverlay?.topLeft ?: Offset.Zero) - pageOrigin
+                    val scrim = galleryBackdropAlpha(motion.position)
+                    if (scrim > 0f) drawRect(Color.Black.copy(alpha = scrim))
+                    if (imageFlight != null) {
+                        val p = galleryHeroProgress(if (exitPath != null) 1f - motion.position else motion.position)
+                        androidx.compose.ui.graphics.drawscope.drawIntoCanvas {
+                            val c = it.nativeCanvas
+                            c.save()
+                            c.translate(shift.x, shift.y)
+                            painter.draw(c, imageFlight, p, hosted = true)
+                            c.restore()
+                        }
+                    }
+                }
+                if (hostedFlight && hostPage != null) hostPage.galleryFlight = draw
+                onDispose {
+                    if (hostPage != null && hostPage.galleryFlight === draw) hostPage.galleryFlight = null
+                }
             }
             Box(Modifier.fillMaxSize().graphicsLayer {
-                alpha = galleryBackdropAlpha(motion.position)
+                alpha = if (hostedFlight) 0f else galleryBackdropAlpha(motion.position)
             }.background(Color.Black))
+            if (hostedFlight && splitOverflow && curOverlay != null) {
+                Box(Modifier.fillMaxSize().graphicsLayer {
+                    val scrim = galleryBackdropAlpha(motion.position)
+                    alpha = scrim
+                }.drawWithContent {
+                    val exclude = hostBounds.translate(-curOverlay.topLeft)
+                    androidx.compose.ui.graphics.drawscope.clipPath(
+                        Path().apply { addRect(exclude) },
+                        ClipOp.Difference,
+                    ) { drawRect(Color.Black) }
+                })
+            }
             if ((playerMounted || openingFinished) && !(returning && media[pager.currentPage].isVideo)) HorizontalPager(
                 state = pager,
                 userScrollEnabled = !zoomed && !fullscreen && !returning && !opening && !thumbDragging,
@@ -431,8 +486,14 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
                 }
             }
             if (showHero) {
-                GalleryImageFlight(imageFlight) {
-                    galleryHeroProgress(if (exitPath != null) 1f - motion.position else motion.position)
+                if (!hostedFlight) {
+                    GalleryImageFlight(imageFlight) {
+                        galleryHeroProgress(if (exitPath != null) 1f - motion.position else motion.position)
+                    }
+                } else if (splitOverflow && curOverlay != null) {
+                    GalleryImageFlight(imageFlight, hosted = true, excludeRect = hostBounds.translate(-curOverlay.topLeft)) {
+                        galleryHeroProgress(if (exitPath != null) 1f - motion.position else motion.position)
+                    }
                 }
             }
             val thumbnailAlpha by animateFloatAsState(if (controls && !opening && !returning) 1f else 0f, tween(160, easing = CubicBezierEasing(0f, 0f, .58f, 1f)), label = "thumbnail visibility")

@@ -36,6 +36,12 @@ class GalleryTransitionTest {
             assertEquals(Color.RED, frame.getPixel(30, 28))
         }
         assertEquals(screen, anchor.clipTo(screen, 1f))
+        assertEquals(visible, anchor.inWindow)
+        assertEquals(visible, anchor.hostedClipTo(screen, 0f))
+        assertEquals(screen, anchor.hostedClipTo(screen, 1f))
+        assertEquals(1f, galleryChromeAlpha(0f), 0f)
+        assertEquals(0.5f, galleryChromeAlpha(0.3f), 0.001f)
+        assertEquals(0f, galleryChromeAlpha(0.6f), 0f)
         assertNull(galleryAnchor(bounds, visible, Rect(0f, 0f, 80f, 68f)))
         assertEquals(0f, checkNotNull(galleryAnchor(bounds, visible, Rect(0f, -50f, 80f, 0f))).retainedHeight, 0f)
     }

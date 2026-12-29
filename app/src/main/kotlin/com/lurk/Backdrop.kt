@@ -19,12 +19,34 @@ import androidx.compose.ui.graphics.layer.*
 import androidx.compose.ui.layout.*
 import androidx.compose.ui.unit.*
 
-class BackdropSource(val layer: GraphicsLayer) { var revision = 0L; var offset by mutableStateOf(Offset.Zero); var coordinates: LayoutCoordinates? = null; var underlay: BackdropSource? = null }
+class BackdropSource(val layer: GraphicsLayer) {
+    var revision = 0L
+    var offset by mutableStateOf(Offset.Zero)
+    var coordinates: LayoutCoordinates? = null
+    var underlay: BackdropSource? = null
+    internal var screenOrigin by mutableStateOf(Offset.Unspecified)
+    internal var galleryFlight by mutableStateOf<(DrawScope.() -> Unit)?>(null)
+
+    internal fun boundsOnScreen(): Rect? {
+        val layout = coordinates?.takeIf { it.isAttached } ?: return null
+        val screen = layout.positionOnScreen().takeIf { it.isSpecified } ?: return null
+        return Rect(screen, Size(layout.size.width.toFloat(), layout.size.height.toFloat()))
+    }
+}
 val LocalBackdrop = staticCompositionLocalOf<BackdropSource?> { null }
+internal val LocalGalleryBackdrop = staticCompositionLocalOf<BackdropSource?> { null }
 @Composable
 fun rememberBackdrop(flatten: Boolean = false): BackdropSource { val layer = rememberGraphicsLayer(); layer.compositingStrategy = if (flatten) androidx.compose.ui.graphics.layer.CompositingStrategy.Offscreen else androidx.compose.ui.graphics.layer.CompositingStrategy.Auto; return remember(layer) { BackdropSource(layer) } }
-fun Modifier.backdropSource(source: BackdropSource) = onGloballyPositioned { source.coordinates = it; source.offset = it.positionInWindow() }.drawWithContent {
-    source.layer.record { this@drawWithContent.drawContent() }
+fun Modifier.backdropSource(source: BackdropSource) = onGloballyPositioned {
+    source.coordinates = it
+    source.offset = it.positionInWindow()
+    val screen = it.positionOnScreen()
+    if (screen.isSpecified) source.screenOrigin = screen
+}.drawWithContent {
+    source.layer.record {
+        this@drawWithContent.drawContent()
+        source.galleryFlight?.invoke(this)
+    }
     drawLayer(source.layer)
     source.revision++
 }
@@ -112,8 +134,13 @@ internal fun FrostedFrame(headerHeight: Dp = 56.dp, header: @Composable () -> Un
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     val backdrop = rememberBackdrop(); val colors = androidx.compose.material3.MaterialTheme.colorScheme
     val galleryHeader = remember { GalleryHeader() }
+    val origins = LocalGalleryOrigins.current
     Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalGalleryHeader provides galleryHeader, LocalContentTop provides (headerHeight + WindowInsets.statusBars.asPaddingValues().calculateTopPadding())) {
+        CompositionLocalProvider(
+            LocalGalleryHeader provides galleryHeader,
+            LocalGalleryBackdrop provides backdrop,
+            LocalContentTop provides (headerHeight + WindowInsets.statusBars.asPaddingValues().calculateTopPadding()),
+        ) {
             Column(
                 Modifier.fillMaxSize().backdropSource(backdrop).background(colors.background).readingScroll(readingBars),
                 content = content,
@@ -127,6 +154,7 @@ internal fun FrostedFrame(headerHeight: Dp = 56.dp, header: @Composable () -> Un
             val headerMaterial = glass ?: Modifier.backdrop(if (enabled) currentGlass()?.blur ?: 20f else 20f)
                 .frostedTint(colors.background)
             Box(Modifier.fillMaxWidth().readingSlide(readingBars, top = true)
+                .graphicsLayer { alpha = origins.chromeAlpha }
                 .onPlaced { galleryHeader.coordinates = it }.clipToBounds().then(headerMaterial)) { header() }
         }
     }
