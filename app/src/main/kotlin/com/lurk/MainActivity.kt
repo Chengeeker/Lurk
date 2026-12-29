@@ -243,7 +243,8 @@ fun LurkApp(incoming: String?, consumeIncoming: () -> Unit) {
                         }
                         }
                         }
-                        if (navigation) Box(Modifier.align(Alignment.BottomCenter).readingSlide(homeBars, top = false).graphicsLayer { alpha = LocalGalleryOrigins.current.chromeAlpha }.then(if (!floating || model.store.bool("key_use_liquid_glass_effect")) Modifier else Modifier.navigationBarsPadding())) { OriginalNavigation(tab, dark, chooseTab) }
+                        val galleryChrome = LocalGalleryOrigins.current
+                        if (navigation) Box(Modifier.align(Alignment.BottomCenter).readingSlide(homeBars, top = false).graphicsLayer { alpha = galleryChrome.chromeAlpha }.then(if (!floating || model.store.bool("key_use_liquid_glass_effect")) Modifier else Modifier.navigationBarsPadding())) { OriginalNavigation(tab, dark, chooseTab) }
                         }
                         if (thread != null) key(thread.entry, model.accountGeneration) {
                             val session = pageSessions.getOrPut(thread.entry) { PageSession() }

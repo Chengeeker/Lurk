@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.*
@@ -347,7 +348,7 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
                     if (scrim > 0f) drawRect(Color.Black.copy(alpha = scrim))
                     if (imageFlight != null) {
                         val p = galleryHeroProgress(if (exitPath != null) 1f - motion.position else motion.position)
-                        androidx.compose.ui.graphics.drawscope.drawIntoCanvas {
+                        drawIntoCanvas {
                             val c = it.nativeCanvas
                             c.save()
                             c.translate(shift.x, shift.y)

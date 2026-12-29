@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
@@ -292,8 +293,9 @@ fun ThreadScreen(tid: String, targetPid: String, back: () -> Unit) {
                 Spacer(Modifier.weight(1f)); Text("正序", Modifier.height(48.dp).feedbackClickable { reverse = false }.padding(horizontal = 4.dp).wrapContentHeight(Alignment.CenterVertically), fontSize = 13.5.sp, fontWeight = if (!reverse) FontWeight.Bold else FontWeight.Normal, color = if (!reverse) colors.onSurface else colors.outline); Text("|", Modifier.padding(horizontal = 8.dp), fontSize = 13.sp, color = colors.outline.copy(alpha = .3f)); Text("倒序", Modifier.height(48.dp).feedbackClickable { reverse = true }.padding(horizontal = 4.dp).wrapContentHeight(Alignment.CenterVertically), fontSize = 13.5.sp, fontWeight = if (reverse) FontWeight.Bold else FontWeight.Normal, color = if (reverse) colors.onSurface else colors.outline)
             }
         }) { post -> CommentFloor(tid, post, author.id, previewImages, previewLanes, { floor = post }, { actions = post }, likeNumberWidth) } } }
+            val galleryChrome = LocalGalleryOrigins.current
             CompositionLocalProvider(LocalBackdrop provides backdrop) {
-            ThreadBottomBar(agreement, item.replies, Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = LocalGalleryOrigins.current.chromeAlpha }, { compose = true }, { model.toggleAgree(item) }, {
+            ThreadBottomBar(agreement, item.replies, Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = galleryChrome.chromeAlpha }, { compose = true }, { model.toggleAgree(item) }, {
                 shareThread(context, item) { model.message("无法打开分享菜单") }
             }, { scope.launch { listState.animateScrollToItem(0, postHeight) } })
             }
