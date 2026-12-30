@@ -111,6 +111,7 @@ fun LurkApp(incoming: String?, consumeIncoming: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(model.store.int("key_habit_initial_tab_index", 1).coerceIn(0, 3)) }
     LaunchedEffect(model.ready) { if (model.ready) tab = model.store.int("key_habit_initial_tab_index", 1).coerceIn(0, 3) }
     var gallery by remember { mutableStateOf<Pair<List<Media>, Int>?>(null) }
+    val origins = remember { GalleryOrigins() }
     LaunchedEffect(activity, dark, gallery != null) {
         val window = activity?.window ?: return@LaunchedEffect
         val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
@@ -123,7 +124,6 @@ fun LurkApp(incoming: String?, consumeIncoming: () -> Unit) {
     }
     var galleryEpoch by remember { mutableIntStateOf(0) }
     val backdrop = rememberBackdrop()
-    val origins = remember { GalleryOrigins() }
     val snackbar = remember { SnackbarHostState() }
     var bottomNotice by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { model.bottomMessages.collectLatest { bottomNotice = it; delay(2000); bottomNotice = null } }
