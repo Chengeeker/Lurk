@@ -8,6 +8,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -526,7 +527,7 @@ fun FloorSheet(tid: String, forum: JSONObject, post: JSONObject, ownThread: Bool
                     Row(
                         Modifier.fillMaxWidth()
                             .pointerInput(Unit) {
-                                androidx.compose.foundation.gestures.detectVerticalDragGestures(
+                                detectVerticalDragGestures(
                                     onDragEnd = {
                                         if (dragOffset > dismissThresholdPx) requestDismiss()
                                         else scope.launch {
