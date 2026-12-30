@@ -75,19 +75,20 @@ class GalleryOrigins {
     private var hidingOwner: Any? = null
     internal var retainedHeight by mutableFloatStateOf(0f)
         private set
-    internal var chromeAlpha by mutableFloatStateOf(1f)
-        private set
+    private var chromeAlphaSource by mutableStateOf<(() -> Float)?>(null)
+    internal val chromeAlpha: Float
+        get() = chromeAlphaSource?.invoke()?.coerceIn(0f, 1f) ?: 1f
     fun hide(owner: Any, key: String) = hide(owner, key, 0f)
     internal fun hide(owner: Any, key: String, strip: Float) {
         hidingOwner = owner
         retainedHeight = strip
         hidden = key
     }
-    internal fun updateChromeAlpha(owner: Any, alpha: Float) {
-        if (hidingOwner === owner) chromeAlpha = alpha.coerceIn(0f, 1f)
+    internal fun updateChromeAlpha(owner: Any, alpha: () -> Float) {
+        if (hidingOwner === owner && chromeAlphaSource !== alpha) chromeAlphaSource = alpha
     }
     fun reveal(owner: Any) {
-        if (hidingOwner === owner) { hidingOwner = null; hidden = null; retainedHeight = 0f; chromeAlpha = 1f }
+        if (hidingOwner === owner) { hidingOwner = null; hidden = null; retainedHeight = 0f; chromeAlphaSource = null }
     }
     fun returnTarget(scope: Any, index: Int, original: String, viewport: Rect) =
         sources.entries.firstOrNull { (_, source) ->
@@ -172,9 +173,13 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
         if (source.scope !== origin?.scope || !live.overlaps(frozen)) return null
         return live
     }
+    var hostAttached by remember { mutableStateOf(true) }
+    var galleryVisible by remember { mutableStateOf(false) }
+    val chromeAlphaProvider = remember(hidingOwner) { { galleryChromeAlpha(galleryBackdropAlpha(motion.position)) } }
     fun dismiss() {
         if (motion.returning) return
         pendingFlightPage = null
+        var targetHasHost = false
         if (playerMounted && motion.position == 1f && returnFlight == null) {
             val current = pager.currentPage
             val item = media[current]
@@ -200,11 +205,32 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
                 scrollOwner = 0
                 if (pager.isScrollInProgress) pager.requestScrollToPage(current, pageOffset)
                 registry.hide(hidingOwner, destination.key, anchor.retainedHeight)
+                registry.updateChromeAlpha(hidingOwner, chromeAlphaProvider)
+                targetHasHost = destination.value.backdrop?.coordinates?.isAttached == true
             }
         }
-        motion.returnToSource {
-            registry.reveal(hidingOwner)
-            close()
+        val needsPrewarm = galleryVisible && targetHasHost
+        if (targetHasHost) hostAttached = true
+        val startReturn: () -> Unit = {
+            motion.returnToSource {
+                scope.launch {
+                    registry.reveal(hidingOwner)
+                    withFrameNanos {}
+                    hostAttached = false
+                    close()
+                }
+            }
+        }
+        if (needsPrewarm) {
+            scope.launch {
+                withFrameNanos {}
+                withFrameNanos {}
+                galleryVisible = false
+                startReturn()
+            }
+        } else {
+            galleryVisible = false
+            startReturn()
         }
     }
     SideEffect { onBackReady?.invoke { if (fullscreen) exitFullscreen[0]?.invoke() else dismiss() } }
@@ -217,6 +243,7 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
     LaunchedEffect(placed, openingFinished, returning, pendingFlightPage) {
         if (placed && (openingFinished && !returning || openingFlight == null)) playerMounted = true
         if (openingFinished && !returning) {
+            galleryVisible = true
             returnFlight = null
             val target = pendingFlightPage
             try {
@@ -225,6 +252,9 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
             } finally {
                 if (target != null && pendingFlightPage == target) pendingFlightPage = null
             }
+            withFrameNanos {}
+            withFrameNanos {}
+            if (!motion.returning) hostAttached = false
         }
     }
     val settlement = rememberGallerySettlement(pager, mainDragging || thumbDragging || thumbnails.isScrollInProgress)
@@ -322,37 +352,41 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
             val strip = imageFlight?.anchor?.retainedHeight ?: 0f
             val sourceOriginObj = anchorKey?.let { registry.sources[it] }
             val hostPage = sourceOriginObj?.backdrop?.takeIf {
-                showHero && it.coordinates?.isAttached == true && it.screenOrigin.isSpecified
+                it.coordinates?.isAttached == true && it.screenOrigin.isSpecified
             }
             val hostBounds = hostPage?.boundsOnScreen()
-            val hostedFlight = hostPage != null && hostBounds != null
+            val hostedFlight = hostAttached && hostPage != null && hostBounds != null
             val curOverlay = overlayBounds
             val splitOverflow = hostedFlight && curOverlay != null && (
                 hostBounds.left > curOverlay.left + 1f || hostBounds.right < curOverlay.right - 1f ||
                 hostBounds.top > curOverlay.top + 1f || hostBounds.bottom < curOverlay.bottom - 1f
             )
             val painter = remember { GalleryFlightPainter() }
+            val latestImageFlight by rememberUpdatedState(imageFlight)
+            val latestExitPath by rememberUpdatedState(exitPath)
+            val latestOverlay by rememberUpdatedState(curOverlay)
             SideEffect {
-                if (showHero && anchorKey != null) {
+                if (anchorKey != null && (showHero || hostAttached || galleryVisible)) {
                     registry.hide(hidingOwner, anchorKey, strip)
-                    registry.updateChromeAlpha(hidingOwner, galleryChromeAlpha(galleryBackdropAlpha(motion.position)))
+                    registry.updateChromeAlpha(hidingOwner, chromeAlphaProvider)
                 } else {
                     registry.reveal(hidingOwner)
                 }
             }
-            DisposableEffect(hostPage, hostedFlight, imageFlight, exitPath, curOverlay) {
+            DisposableEffect(hostPage, hostedFlight) {
                 val draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit = {
                     val pageOrigin = hostPage?.screenOrigin ?: Offset.Zero
-                    val shift = (curOverlay?.topLeft ?: Offset.Zero) - pageOrigin
+                    val shift = (latestOverlay?.topLeft ?: Offset.Zero) - pageOrigin
                     val scrim = galleryBackdropAlpha(motion.position)
                     if (scrim > 0f) drawRect(Color.Black.copy(alpha = scrim))
-                    if (imageFlight != null) {
-                        val p = galleryHeroProgress(if (exitPath != null) 1f - motion.position else motion.position)
+                    val activeFlight = latestImageFlight
+                    if (activeFlight != null) {
+                        val p = galleryHeroProgress(if (latestExitPath != null) 1f - motion.position else motion.position)
                         drawIntoCanvas {
                             val c = it.nativeCanvas
                             c.save()
                             c.translate(shift.x, shift.y)
-                            painter.draw(c, imageFlight, p, hosted = true)
+                            painter.draw(c, activeFlight, p, hosted = true)
                             c.restore()
                         }
                     }
@@ -363,9 +397,13 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
                 }
             }
             Box(Modifier.fillMaxSize().graphicsLayer {
-                alpha = if (hostedFlight) 0f else galleryBackdropAlpha(motion.position)
+                alpha = when {
+                    galleryVisible -> 1f
+                    hostedFlight -> 0f
+                    else -> galleryBackdropAlpha(motion.position)
+                }
             }.background(Color.Black))
-            if (hostedFlight && splitOverflow && curOverlay != null) {
+            if (hostedFlight && !galleryVisible && splitOverflow && curOverlay != null) {
                 Box(Modifier.fillMaxSize().graphicsLayer {
                     val scrim = galleryBackdropAlpha(motion.position)
                     alpha = scrim
@@ -379,7 +417,7 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
                 userScrollEnabled = !zoomed && !fullscreen && !returning && !opening && !thumbDragging,
                 beyondViewportPageCount = 0,
                 overscrollEffect = null,
-                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (showHero) 0f else motion.position }.backdropSource(backdrop),
+                modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (galleryVisible || !showHero) (if (galleryVisible) 1f else motion.position) else 0f }.backdropSource(backdrop),
             ) { index ->
                 val item = media[index]
                 if (item.isVideo && settlement.readyPage == index && !opening && !returning) CompositionLocalProvider(LocalBackdrop provides null) {

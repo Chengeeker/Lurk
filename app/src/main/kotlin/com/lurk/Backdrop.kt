@@ -45,10 +45,12 @@ fun Modifier.backdropSource(source: BackdropSource) = onGloballyPositioned {
 }.drawWithContent {
     source.layer.record {
         this@drawWithContent.drawContent()
-        source.galleryFlight?.invoke(this)
     }
     drawLayer(source.layer)
     source.revision++
+}.drawWithContent {
+    drawContent()
+    source.galleryFlight?.invoke(this)
 }
 
 // Record commands on the GPU; overscan the blur kernel before sampling the local lens.
