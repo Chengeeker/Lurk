@@ -154,6 +154,10 @@ fun OriginalMeScreen() {
                     }
                 }
             }
+            Spacer(Modifier.height(14.dp))
+            SectionCard {
+                SettingsRow("消息通知", Icons.Outlined.Notifications) { open(Route("notifications")) }
+            }
             Spacer(Modifier.height(20.dp))
             Text("快捷功能", Modifier.padding(start = 16.dp, bottom = 8.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SectionCard {

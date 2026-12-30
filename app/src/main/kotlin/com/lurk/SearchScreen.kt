@@ -66,19 +66,22 @@ fun FilterPill(text: String, selected: Boolean, click: () -> Unit) {
 }
 
 @Composable
-fun SearchScreen(forum: String, back: () -> Unit, initial: String = "") {
+fun SearchScreen(forum: String, back: (() -> Unit)? = null, initial: String = "") {
     val model = LocalState.current; val open = LocalOpen.current; val colors = MaterialTheme.colorScheme
     val keyboard = LocalSoftwareKeyboardController.current
     var query by rememberSaveable { mutableStateOf(initial) }; var submitted by rememberSaveable { mutableStateOf(initial) }
     var tab by rememberSaveable { mutableIntStateOf(if (forum.isNotEmpty() || initial.isNotEmpty()) 1 else 0) }
+    val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = if (forum.isEmpty()) tab else 0) { if (forum.isEmpty()) 3 else 1 }
+    val scope = rememberCoroutineScope()
     var sort by rememberSaveable { mutableIntStateOf(0) }; var only by rememberSaveable { mutableStateOf(true) }
     var sorts by remember { mutableStateOf(false) }; val focus = remember { FocusRequester() }
     fun submit() { if (query.isNotBlank()) { submitted = query.trim(); keyboard?.hide() } }
-    LaunchedEffect(Unit) { if (initial.isEmpty()) focus.requestFocus() }
+    LaunchedEffect(Unit) { if (initial.isEmpty() && back != null) focus.requestFocus() }
     Column {
         FrostedHeading {
         Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = tapFeedback(back)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") }
+            if (back != null) IconButton(onClick = tapFeedback(back)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") }
+            else Spacer(Modifier.width(16.dp))
             if (forum.isNotEmpty()) {
                 Surface(color = colors.primaryContainer, shape = RoundedCornerShape(8.dp), modifier = Modifier.widthIn(max = 120.dp)) { Row(Modifier.padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Forum, null, Modifier.size(14.dp), tint = colors.onPrimaryContainer); Spacer(Modifier.width(4.dp)); Text(forum, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onPrimaryContainer) } }
                 Spacer(Modifier.width(8.dp))
@@ -87,13 +90,13 @@ fun SearchScreen(forum: String, back: () -> Unit, initial: String = "") {
             if (query.isNotEmpty()) IconButton(onClick = tapFeedback { query = "" }) { Icon(Icons.Outlined.Clear, "清除", Modifier.size(18.dp)) }
             IconButton(onClick = tapFeedback(::submit)) { Icon(Icons.Rounded.Search, "搜索") }
         }
-        if (forum.isEmpty()) OriginalTabBar(tab, listOf("搜吧", "搜帖", "搜人"), { if (tab == 1 && it == 1) sorts = true; tab = it })
+        if (forum.isEmpty()) OriginalTabBar(tab, listOf("搜吧", "搜帖", "搜人"), { if (tab == 1 && it == 1) sorts = true; tab = it; scope.launch { pager.animateScrollToPage(it, animationSpec = androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(.25f, .1f, .25f, 1f))) } }, pager = pager)
         }
         if (forum.isNotEmpty()) Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             FilterPill("相关性", sort == 0) { sort = 0; submit() }; Spacer(Modifier.width(6.dp)); FilterPill("时间倒序", sort == 1) { sort = 1; submit() }
             Spacer(Modifier.weight(1f)); FilterPill("全部", !only) { only = false; submit() }; Spacer(Modifier.width(6.dp)); FilterPill("只看主题贴", only) { only = true; submit() }
         }
-        OriginalTabs(if (forum.isEmpty()) tab else 0, if (forum.isEmpty()) 3 else 1, { if (forum.isEmpty()) tab = it }) { page ->
+        OriginalTabs(if (forum.isEmpty()) tab else 0, if (forum.isEmpty()) 3 else 1, { if (forum.isEmpty()) tab = it }, pager = pager) { page ->
         val tab = if (forum.isEmpty()) page else 1
         Column {
         if (forum.isEmpty() && tab == 1) Row(Modifier.fillMaxWidth().background(colors.surface).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -105,8 +108,8 @@ fun SearchScreen(forum: String, back: () -> Unit, initial: String = "") {
         }
         if (submitted.isEmpty()) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(if (forum.isNotEmpty()) "输入关键字在 $forum 吧内搜索" else listOf("输入关键字搜索贴吧", "输入关键字搜索贴子", "输入关键字搜索吧友")[tab], fontSize = 13.5.sp, color = colors.outline) }
         else key(submitted, tab, sort, only) {
-            if (tab == 1) PagedContent(identity = "$submitted:$tab:$sort:$only", emptyMessage = "未找到相关贴子", load = { page -> model.api.searchPosts(submitted, page, sort, only, forum).let { it to (it.size >= 20) } }) { ThreadCard(it) }
-            else PagedContent(identity = "$submitted:$tab", emptyMessage = if (tab == 0) "未找到相关贴吧" else "未找到相关用户", load = {
+            if (tab == 1) PagedContent(identity = "$submitted:$tab:$sort:$only", emptyMessage = "未找到相关贴子", bottomPadding = if (back == null) 96 else 24, load = { page -> model.api.searchPosts(submitted, page, sort, only, forum).let { it to (it.size >= 20) } }) { ThreadCard(it) }
+            else PagedContent(identity = "$submitted:$tab", emptyMessage = if (tab == 0) "未找到相关贴吧" else "未找到相关用户", bottomPadding = if (back == null) 96 else 24, load = {
                 val data = model.api.web("/mo/q/search/${if (tab == 0) "forum" else "user"}", mapOf("word" to submitted)).obj("data")
                 (listOfNotNull(data.optJSONObject("exactMatch")?.put("compose_featured", true)) + data.rows("fuzzyMatch").onEachIndexed { index, row -> row.put("compose_related_header", index == 0) }) to false
             }) { row ->

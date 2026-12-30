@@ -359,13 +359,31 @@ fun <T> PagedContent(
 internal fun FeedScreen(bars: ReadingBars? = null) {
     val model = LocalState.current; val open = LocalOpen.current
     var section by rememberSaveable { mutableIntStateOf(1) }
+    val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = section) { 3 }
+    val scope = rememberCoroutineScope()
     FrostedFrame(104.dp, readingBars = bars, header = { Column {
-        PageBar("动态", titleWeight = FontWeight.Bold, actions = { IconButton(onClick = tapFeedback { open(Route("search")) }) { Icon(Icons.Rounded.Search, "搜索") } })
-        OriginalTabBar(section, listOf("关注", "推荐", "热榜"), { section = it },
+        PageBar("动态", titleWeight = FontWeight.Bold)
+        OriginalTabBar(
+            section,
+            listOf("关注", "推荐", "热榜"),
+            { target ->
+                section = target
+                scope.launch {
+                    pager.animateScrollToPage(
+                        target,
+                        animationSpec = androidx.compose.animation.core.tween(
+                            260,
+                            easing = androidx.compose.animation.core.CubicBezierEasing(.25f, .1f, .25f, 1f),
+                        ),
+                    )
+                }
+            },
             MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.Bold),
-            MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, fontWeight = FontWeight.Normal))
+            MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp, fontWeight = FontWeight.Normal),
+            pager = pager,
+        )
     } }) {
-        OriginalTabs(section, 3, { section = it }) { section -> key(section) {
+        OriginalTabs(section, 3, { section = it }, pager = pager) { section -> key(section) {
             if (section == 0 && model.account == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(Modifier.padding(horizontal = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Rounded.PersonOutline, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.outline)

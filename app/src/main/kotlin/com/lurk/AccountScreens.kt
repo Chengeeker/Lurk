@@ -3,6 +3,11 @@ package com.lurk
 import android.annotation.SuppressLint
 import android.content.Intent
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.pager.rememberPagerState
+import kotlinx.coroutines.launch
 import android.net.Uri
 import android.webkit.*
 import androidx.activity.compose.BackHandler
@@ -113,15 +118,42 @@ fun UserListScreen(uid: String, type: String, back: () -> Unit) {
 }
 
 @Composable
-fun NotificationScreen() {
+fun NotificationScreen(back: (() -> Unit)? = null) {
     val model = LocalState.current; val open = LocalOpen.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val pager = rememberPagerState(initialPage = tab) { 2 }
+    val scope = rememberCoroutineScope()
+    val selectTab: (Int) -> Unit = { target ->
+        tab = target
+        scope.launch {
+            pager.animateScrollToPage(
+                target,
+                animationSpec = tween(260, easing = CubicBezierEasing(.25f, .1f, .25f, 1f)),
+            )
+        }
+    }
     Column {
         FrostedHeading {
-        PageBar("消息通知", titleSize = 17.sp, titleWeight = FontWeight.Bold)
-        OriginalTabBar(tab, listOf("回复我的", "@提到我的"), { tab = it })
+            if (back != null) {
+                Row(
+                    Modifier.fillMaxWidth().statusBarsPadding(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = tapFeedback(back)) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, "返回")
+                    }
+                    Box(Modifier.weight(1f)) {
+                        OriginalTabBar(tab, listOf("回复我的", "@提到我的"), selectTab, pager = pager)
+                    }
+                    Spacer(Modifier.width(48.dp))
+                }
+            } else {
+                Box(Modifier.fillMaxWidth().statusBarsPadding()) {
+                    OriginalTabBar(tab, listOf("回复我的", "@提到我的"), selectTab, pager = pager)
+                }
+            }
         }
-        OriginalTabs(tab, 2, { tab = it }) { tab -> key(tab) { PagedContent(identity = tab, emptyMessage = if (tab == 0) "暂无回复消息" else "暂无@消息", topPadding = 6,
+        OriginalTabs(tab, 2, { tab = it }, pager = pager) { tab -> key(tab) { PagedContent(identity = tab, emptyMessage = if (tab == 0) "暂无回复消息" else "暂无@消息", topPadding = 6,
             emptyState = { loading, error, retry -> NotificationEmptyState(if (tab == 0) "暂无回复消息" else "暂无@消息", loading, error, retry) }, load = { page ->
             if (model.account == null) return@PagedContent emptyList<JSONObject>() to false
             val j = model.api.post(if (tab == 0) "/c/u/feed/replyme" else "/c/u/feed/atme", mapOf("pn" to "$page"))

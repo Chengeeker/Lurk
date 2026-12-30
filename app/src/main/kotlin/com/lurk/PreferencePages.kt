@@ -72,7 +72,7 @@ fun OriginalHabits(back: () -> Unit) {
         Column(Modifier.verticalScroll(rememberPageScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
             PreferenceHeading("启动与偏好")
             SettingsSectionCard {
-                OriginalChoice("启动首选页", "选择启动首选页", Icons.Outlined.Home, "key_habit_initial_tab_index", listOf("进吧", "动态", "消息", "我的"), "当前首选：", 1)
+                OriginalChoice("启动首选页", "选择启动首选页", Icons.Outlined.Home, "key_habit_initial_tab_index", listOf("进吧", "动态", "搜索", "我的"), "当前首选：", 1)
                 OriginalChoice("图片加载设置", "图片加载设置", Icons.Rounded.PhotoFilter, "key_habit_image_load_mode", listOf("智能省流量", "智能无图", "始终高质量", "始终无图"), "当前模式：", descriptions = listOf(
                     "自动压缩优化，列表省流，查看大图加载高清原图（推荐）", "列表仅展示占位提示，点击才加载图片，极致省流", "所有位置均优先请求无压缩原图，画质极致", "完全不加载并隐藏贴子配图，纯文本浏览"))
                 OriginalChoice("吧默认排序方式", "默认排序方式", Icons.Rounded.Sort, "key_habit_forum_default_sort", listOf("回复时间排序", "发帖时间排序"), "当前排序：", descriptions = listOf("优先展示最近有新回帖的贴子（平台默认）", "按贴子最初发表时间倒序排列，查看最新贴子"))

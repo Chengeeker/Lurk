@@ -102,9 +102,9 @@ fun OriginalNavigation(selected: Int, dark: Boolean, onSelected: (Int) -> Unit) 
 @Composable
 internal fun OriginalNavigationBar(selected: Int, dark: Boolean, floating: Boolean, glass: Boolean, translucent: Boolean = true, onSelected: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val icons = listOf(Icons.Outlined.Forum, Icons.Outlined.DynamicFeed, Icons.Outlined.Notifications, Icons.Rounded.PersonOutline)
-    val selectedIcons = listOf(Icons.Rounded.Forum, Icons.Rounded.DynamicFeed, Icons.Rounded.Notifications, Icons.Rounded.Person)
-    val labels = listOf("进吧", "动态", "消息", "我的")
+    val icons = listOf(Icons.Outlined.Forum, Icons.Outlined.DynamicFeed, Icons.Outlined.Search, Icons.Rounded.PersonOutline)
+    val selectedIcons = listOf(Icons.Rounded.Forum, Icons.Rounded.DynamicFeed, Icons.Rounded.Search, Icons.Rounded.Person)
+    val labels = listOf("进吧", "动态", "搜索", "我的")
     val haptics = LocalHapticFeedback.current
     if (!floating) {
         NavigationBar(containerColor = colors.background, tonalElevation = 0.dp, modifier = Modifier.height(80.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()), windowInsets = WindowInsets.navigationBars) {

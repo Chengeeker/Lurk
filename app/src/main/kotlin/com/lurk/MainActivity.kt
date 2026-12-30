@@ -234,6 +234,7 @@ fun LurkApp(incoming: String?, consumeIncoming: () -> Unit) {
                                 "thread" -> ThreadScreen(route.id, route.extra, back)
                                 "forum" -> ForumScreen(route.id, back)
                                 "search" -> SearchScreen(route.id, back, route.extra)
+                                "notifications" -> NotificationScreen(back)
                                 "profile" -> ProfileScreen(route.id, back)
                                 "myPosts" -> MyPostsScreen(back)
                                 "list" -> UserListScreen(route.id, route.extra, back)
@@ -244,7 +245,7 @@ fun LurkApp(incoming: String?, consumeIncoming: () -> Unit) {
                                 "backup" -> BackupScreen(back)
                                 "saved", "history" -> SavedScreen(route.kind == "saved", back)
                                 "compose" -> EditorScreen(route.id, route.extra, back) { if (stack.lastOrNull()?.entry == route.entry) { stack.getOrNull(stack.lastIndex - 1)?.let { pageSessions[it.entry]?.let { session -> session.invalidation++ } }; pop() } }
-                                else -> when (visibleTab) { 0 -> OriginalFollowedScreen(); 1 -> FeedScreen(homeBars.takeIf { visibleTab == tab }); 2 -> NotificationScreen(); else -> OriginalMeScreen() }
+                                else -> when (visibleTab) { 0 -> OriginalFollowedScreen(); 1 -> FeedScreen(homeBars.takeIf { visibleTab == tab }); 2 -> SearchScreen("", back = null); else -> OriginalMeScreen() }
                             }
                         }
                         }
