@@ -45,8 +45,8 @@ internal object NoPressIndication : IndicationNodeFactory {
 }
 
 @Composable
-internal fun SettingsSectionCard(content: @Composable ColumnScope.() -> Unit) =
-    SectionCard(color = MaterialTheme.colorScheme.settingsCardColor(), content = content)
+internal fun SettingsSectionCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) =
+    SegmentedSettingsSurface(color = MaterialTheme.colorScheme.settingsCardColor(), outerRadius = 24.dp, modifier = modifier, content = content)
 
 @Composable
 fun SectionCard(color: Color = MaterialTheme.colorScheme.surfaceContainerLow, content: @Composable ColumnScope.() -> Unit) {
@@ -56,9 +56,9 @@ fun SectionCard(color: Color = MaterialTheme.colorScheme.surfaceContainerLow, co
 }
 
 @Composable
-fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+fun Section(title: String, content: @Composable () -> Unit) {
     Text(title, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
-    SettingsSectionCard(content)
+    SettingsSectionCard(content = content)
     Spacer(Modifier.height(32.dp))
 }
 
