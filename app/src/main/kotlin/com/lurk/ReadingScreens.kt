@@ -361,8 +361,7 @@ internal fun FeedScreen(bars: ReadingBars? = null) {
     var section by rememberSaveable { mutableIntStateOf(1) }
     val pager = androidx.compose.foundation.pager.rememberPagerState(initialPage = section) { 3 }
     val scope = rememberCoroutineScope()
-    FrostedFrame(104.dp, readingBars = bars, header = { Column {
-        PageBar("动态", titleWeight = FontWeight.Bold)
+    FrostedFrame(48.dp, readingBars = bars, header = { Box(Modifier.fillMaxWidth().statusBarsPadding()) {
         OriginalTabBar(
             section,
             listOf("关注", "推荐", "热榜"),
