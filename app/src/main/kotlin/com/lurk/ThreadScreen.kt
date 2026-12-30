@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
@@ -244,6 +245,7 @@ fun ThreadScreen(tid: String, targetPid: String, back: () -> Unit) {
     val ownThread = ownsPost(model.account, author)
     val bookmarked = model.saved().any { it.id == tid }
     val readingBars = rememberReadingBars(tid, model.store.bool("key_feed_immersion"))
+    Box(Modifier.fillMaxSize()) {
     FrostedFrame(readingBars = readingBars, header = {
         CenterAlignedTopAppBar(title = {
             if (forum.s("name").isNotEmpty()) Surface(onClick = tapFeedback { open(Route("forum", forum.s("name"))) }, shape = RoundedCornerShape(50), color = colors.surfaceContainerHighest) {
@@ -328,6 +330,7 @@ fun ThreadScreen(tid: String, targetPid: String, back: () -> Unit) {
     actions?.let { post -> PostActions(post, ownsPost(model.account, Author.parse(post.obj("author"))) || ownThread, false, { actions = null }, { floor = post }, { delete = post }, backdrop) }
     floor?.let { post -> FloorSheet(tid, forum, post, ownThread) { floor = null } }
     delete?.let { post -> val main = post.s("floor") == "1"; DeleteConfirmation(if (main) "删除贴子" else "删除评论", if (main) "确定要删除这篇贴子吗？删除后将无法恢复。" else "确定要删除这条回复吗？删除后将无法恢复。", { delete = null }) { model.action { api, _ -> api.deletePost(tid, post.s("id"), forum, main); delete = null; if (main) back() else refresh++ } } }
+    }
 }
 
 internal fun commentLikeDigits(comments: List<JSONObject>): Int = comments.maxOfOrNull { post ->
@@ -473,64 +476,131 @@ fun FloorSheet(tid: String, forum: JSONObject, post: JSONObject, ownThread: Bool
     var gallery by remember { mutableStateOf<Pair<List<Media>, Int>?>(null) }
     val galleryBack = remember { arrayOfNulls<() -> Unit>(1) }
     val page = remember { PageSession() }
-    // The replies live in their own dialog. Record its content only while a reply menu needs it.
+    val scope = rememberCoroutineScope()
+    val progress = remember { androidx.compose.animation.core.Animatable(0f) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    var closing by remember { mutableStateOf(false) }
+    val dismissThresholdPx = with(LocalDensity.current) { 80.dp.toPx() }
+    val latestDismiss by rememberUpdatedState(dismiss)
+    fun requestDismiss() {
+        if (closing) return
+        closing = true
+        scope.launch {
+            progress.animateTo(0f, androidx.compose.animation.core.tween(180))
+            latestDismiss()
+        }
+    }
+    LaunchedEffect(Unit) {
+        progress.animateTo(
+            1f,
+            androidx.compose.animation.core.tween(220, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        )
+    }
+    androidx.activity.compose.BackHandler(enabled = !closing && !composerOpen && gallery == null && actions == null && delete == null) { requestDismiss() }
     val replyBackdrop = if (actions != null && model.store.bool("key_use_liquid_glass_effect")) rememberBackdrop() else null
-    ModalBottomSheet(sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), onDismissRequest = dismiss, dragHandle = null, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), containerColor = colors.surface) {
-        CompositionLocalProvider(LocalPage provides page) {
-            val capture = if (replyBackdrop != null) Modifier.backdropSource(replyBackdrop).background(colors.surface) else Modifier
-            Column(Modifier.fillMaxHeight(.82f).then(capture)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { Text("${post.s("floor")} 楼的回复 ($count)", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold); IconButton(onClick = tapFeedback(dismiss)) { Icon(Icons.Rounded.Close, "关闭") } }
-                OriginalDivider()
-                Box(Modifier.weight(1f)) { key(refresh) { PagedContent(identity = refresh, bottomPadding = 16, emptyMessage = "暂无更多楼中楼回复", load = { number ->
-                    val data = if (webFloor != false) try {
-                        model.api.webFloor(tid, post.s("id"), number).also {
-                            if (number == 1 && it.rows("post_list").isEmpty() && (post.s("sub_post_number").toIntOrNull() ?: 0) > 0) throw ApiFailure("网页回复不可用")
-                            webFloor = true
-                        }
-                    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
-                        if (number != 1 || webFloor == true) throw e
-                        webFloor = false
-                        model.api.post("/c/f/pb/floor", mapOf("kz" to tid, "pid" to post.s("id"), "pn" to "$number"))
-                    } else model.api.post("/c/f/pb/floor", mapOf("kz" to tid, "pid" to post.s("id"), "pn" to "$number"))
-                    val rows = resolvePostAuthors(data, if (webFloor == true) "post_list" else "subpost_list"); count = if (number == 1) rows.size else count + rows.size
-                    rows to data.obj("page").flag("has_more")
-                }) { row ->
-                    val author = Author.parse(row.obj("author"))
-                    Row(Modifier.fillMaxWidth().combinedClickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, hapticFeedbackEnabled = false, onClick = { target = row; composerOpen = true }, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); actions = row }).padding(horizontal = 16.dp, vertical = 4.dp)) {
-                        OriginalAvatar(portraitUrl(author.portrait), author.name, Modifier.size(32.dp).clip(CircleShape).feedbackClickable(enabled = author.id.isNotEmpty()) { open(Route("profile", author.id)) }); Spacer(Modifier.width(8.dp))
-                        Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Text(author.name, Modifier.weight(1f), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1); Text(relativeTime(row.s("time")), fontSize = 11.sp, color = colors.outline); IconButton(onClick = tapFeedback { actions = row }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.MoreHoriz, "更多操作", Modifier.size(16.dp)) } }; Spacer(Modifier.height(4.dp)); CompositionLocalProvider(LocalMedia provides { items, index ->
-                            if (index in items.indices) gallery = items.map { if (it.threadId.isEmpty()) it.copy(threadId = tid) else it } to index
-                        }) { PostContent(parseContent(row.opt("content")), author.name) }; OriginalDivider(Modifier.padding(vertical = 8.dp)) }
-                    }
-                } } }
-                OriginalDivider()
-                Row(
-                    Modifier.fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Surface(
-                        Modifier.weight(1f)
-                            .height(42.dp)
-                            .feedbackClickable { target = null; composerOpen = true },
-                        shape = RoundedCornerShape(21.dp),
-                        color = colors.surfaceContainerHigh,
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier.fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.42f * progress.value))
+                .clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = null,
+                    onClick = { requestDismiss() },
+                )
+        )
+        Surface(
+            modifier = Modifier.align(Alignment.BottomCenter)
+                .widthIn(max = 640.dp)
+                .fillMaxWidth()
+                .fillMaxHeight(0.82f)
+                .graphicsLayer {
+                    translationY = (1f - progress.value) * size.height + dragOffset.coerceAtLeast(0f)
+                },
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            color = colors.surface,
+            shadowElevation = 8.dp,
+        ) {
+            CompositionLocalProvider(LocalPage provides page) {
+                val capture = if (replyBackdrop != null) Modifier.backdropSource(replyBackdrop).background(colors.surface) else Modifier
+                Column(Modifier.fillMaxSize().then(capture)) {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .pointerInput(Unit) {
+                                androidx.compose.foundation.gestures.detectVerticalDragGestures(
+                                    onDragEnd = {
+                                        if (dragOffset > dismissThresholdPx) requestDismiss()
+                                        else scope.launch {
+                                            androidx.compose.animation.core.animate(dragOffset, 0f) { v, _ -> dragOffset = v }
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        scope.launch {
+                                            androidx.compose.animation.core.animate(dragOffset, 0f) { v, _ -> dragOffset = v }
+                                        }
+                                    },
+                                    onVerticalDrag = { _, delta ->
+                                        dragOffset = (dragOffset + delta).coerceAtLeast(0f)
+                                    },
+                                )
+                            }
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Text("${post.s("floor")} 楼的回复 ($count)", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        IconButton(onClick = tapFeedback { requestDismiss() }) { Icon(Icons.Rounded.Close, "关闭") }
+                    }
+                    OriginalDivider()
+                    Box(Modifier.weight(1f)) { key(refresh) { PagedContent(identity = refresh, bottomPadding = 16, emptyMessage = "暂无更多楼中楼回复", load = { number ->
+                        val data = if (webFloor != false) try {
+                            model.api.webFloor(tid, post.s("id"), number).also {
+                                if (number == 1 && it.rows("post_list").isEmpty() && (post.s("sub_post_number").toIntOrNull() ?: 0) > 0) throw ApiFailure("网页回复不可用")
+                                webFloor = true
+                            }
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                            if (number != 1 || webFloor == true) throw e
+                            webFloor = false
+                            model.api.post("/c/f/pb/floor", mapOf("kz" to tid, "pid" to post.s("id"), "pn" to "$number"))
+                        } else model.api.post("/c/f/pb/floor", mapOf("kz" to tid, "pid" to post.s("id"), "pn" to "$number"))
+                        val rows = resolvePostAuthors(data, if (webFloor == true) "post_list" else "subpost_list"); count = if (number == 1) rows.size else count + rows.size
+                        rows to data.obj("page").flag("has_more")
+                    }) { row ->
+                        val author = Author.parse(row.obj("author"))
+                        Row(Modifier.fillMaxWidth().combinedClickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, hapticFeedbackEnabled = false, onClick = { target = row; composerOpen = true }, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); actions = row }).padding(horizontal = 16.dp, vertical = 4.dp)) {
+                            OriginalAvatar(portraitUrl(author.portrait), author.name, Modifier.size(32.dp).clip(CircleShape).feedbackClickable(enabled = author.id.isNotEmpty()) { open(Route("profile", author.id)) }); Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Text(author.name, Modifier.weight(1f), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1); Text(relativeTime(row.s("time")), fontSize = 11.sp, color = colors.outline); IconButton(onClick = tapFeedback { actions = row }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.MoreHoriz, "更多操作", Modifier.size(16.dp)) } }; Spacer(Modifier.height(4.dp)); CompositionLocalProvider(LocalMedia provides { items, index ->
+                                if (index in items.indices) gallery = items.map { if (it.threadId.isEmpty()) it.copy(threadId = tid) else it } to index
+                            }) { PostContent(parseContent(row.opt("content")), author.name) }; OriginalDivider(Modifier.padding(vertical = 8.dp)) }
+                        }
+                    } } }
+                    OriginalDivider()
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Surface(
+                            Modifier.weight(1f)
+                                .height(42.dp)
+                                .feedbackClickable { target = null; composerOpen = true },
+                            shape = RoundedCornerShape(21.dp),
+                            color = colors.surfaceContainerHigh,
                         ) {
-                            Text(
-                                text.ifBlank { "回复 ${post.s("floor")} 楼..." },
-                                Modifier.weight(1f),
-                                fontSize = 14.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = if (text.isBlank()) colors.onSurfaceVariant else colors.onSurface,
-                            )
-                            Icon(Icons.AutoMirrored.Rounded.Send, "回复", Modifier.size(18.dp), tint = colors.primary)
+                            Row(
+                                Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text.ifBlank { "回复 ${post.s("floor")} 楼..." },
+                                    Modifier.weight(1f),
+                                    fontSize = 14.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = if (text.isBlank()) colors.onSurfaceVariant else colors.onSurface,
+                                )
+                                Icon(Icons.AutoMirrored.Rounded.Send, "回复", Modifier.size(18.dp), tint = colors.primary)
+                            }
                         }
                     }
                 }
