@@ -87,6 +87,9 @@ class GalleryOrigins {
     internal fun updateChromeAlpha(owner: Any, alpha: () -> Float) {
         if (hidingOwner === owner && chromeAlphaSource !== alpha) chromeAlphaSource = alpha
     }
+    internal fun unhideSource(owner: Any) {
+        if (hidingOwner === owner) { hidden = null; retainedHeight = 0f }
+    }
     fun reveal(owner: Any) {
         if (hidingOwner === owner) { hidingOwner = null; hidden = null; retainedHeight = 0f; chromeAlphaSource = null }
     }
@@ -366,8 +369,11 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
             val latestExitPath by rememberUpdatedState(exitPath)
             val latestOverlay by rememberUpdatedState(curOverlay)
             SideEffect {
-                if (anchorKey != null && (showHero || hostAttached || galleryVisible)) {
+                if (anchorKey != null && (showHero || hostAttached)) {
                     registry.hide(hidingOwner, anchorKey, strip)
+                    registry.updateChromeAlpha(hidingOwner, chromeAlphaProvider)
+                } else if (galleryVisible) {
+                    registry.unhideSource(hidingOwner)
                     registry.updateChromeAlpha(hidingOwner, chromeAlphaProvider)
                 } else {
                     registry.reveal(hidingOwner)
