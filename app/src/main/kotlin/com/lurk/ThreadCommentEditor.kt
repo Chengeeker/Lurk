@@ -77,7 +77,15 @@ import kotlin.math.roundToInt
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-fun ThreadCommentEditor(tid: String, initialText: String, onDraftChange: (String) -> Unit, close: () -> Unit, submit: (String) -> Unit) {
+fun ThreadCommentEditor(
+    tid: String,
+    initialText: String,
+    onDraftChange: (String) -> Unit,
+    close: () -> Unit,
+    title: String = "发表评论",
+    placeholder: String = "写下你的友善评论...",
+    submit: (String) -> Unit,
+) {
     val model = LocalState.current
     var text by rememberSaveable(tid, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(initialText)) }
     LaunchedEffect(text.text) { onDraftChange(text.text) }
@@ -211,7 +219,7 @@ fun ThreadCommentEditor(tid: String, initialText: String, onDraftChange: (String
             }
         }) {
             Row(Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("发表评论", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(title, Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 IconButton(onClick = { if (requestClose()) closePulse() }, enabled = canDismiss) { Icon(Icons.Outlined.Close, "关闭", Modifier.size(20.dp)) }
             }
             OriginalDivider()
@@ -220,7 +228,7 @@ fun ThreadCommentEditor(tid: String, initialText: String, onDraftChange: (String
                     .background(colors.surfaceContainerHighest.copy(alpha = .3f), RoundedCornerShape(12.dp)).padding(12.dp)
                     .focusRequester(focus).onFocusChanged { if (it.isFocused) emoji = false }, minLines = 2, maxLines = 4,
                 textStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, color = colors.onSurface), cursorBrush = SolidColor(colors.primary),
-                decorationBox = { input -> Box { if (text.text.isEmpty()) Text("写下你的友善评论...", fontSize = 15.sp, color = colors.onSurfaceVariant.copy(alpha = .7f)); input() } })
+                decorationBox = { input -> Box { if (text.text.isEmpty()) Text(placeholder, fontSize = 15.sp, color = colors.onSurfaceVariant.copy(alpha = .7f)); input() } })
             Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(enabled = !closing, onClick = tapFeedback {
                     if (emoji) {

@@ -467,6 +467,7 @@ fun FloorSheet(tid: String, forum: JSONObject, post: JSONObject, ownThread: Bool
     val open = LocalOpen.current
     val haptics = LocalHapticFeedback.current
     var target by remember { mutableStateOf<JSONObject?>(null) }; var actions by remember { mutableStateOf<JSONObject?>(null) }; var delete by remember { mutableStateOf<JSONObject?>(null) }
+    var composerOpen by remember { mutableStateOf(false) }
     var text by rememberSaveable { mutableStateOf("") }; var refresh by remember { mutableIntStateOf(0) }; var count by remember { mutableIntStateOf(0) }
     var webFloor by remember(refresh) { mutableStateOf<Boolean?>(null) }
     var gallery by remember { mutableStateOf<Pair<List<Media>, Int>?>(null) }
@@ -495,23 +496,72 @@ fun FloorSheet(tid: String, forum: JSONObject, post: JSONObject, ownThread: Bool
                     rows to data.obj("page").flag("has_more")
                 }) { row ->
                     val author = Author.parse(row.obj("author"))
-                    Row(Modifier.fillMaxWidth().combinedClickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, hapticFeedbackEnabled = false, onClick = {}, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); actions = row }).padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    Row(Modifier.fillMaxWidth().combinedClickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, hapticFeedbackEnabled = false, onClick = { target = row; composerOpen = true }, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); actions = row }).padding(horizontal = 16.dp, vertical = 4.dp)) {
                         OriginalAvatar(portraitUrl(author.portrait), author.name, Modifier.size(32.dp).clip(CircleShape).feedbackClickable(enabled = author.id.isNotEmpty()) { open(Route("profile", author.id)) }); Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Text(author.name, Modifier.weight(1f), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1); Text(relativeTime(row.s("time")), fontSize = 11.sp, color = colors.outline); IconButton(onClick = tapFeedback { actions = row }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.MoreHoriz, "更多操作", Modifier.size(16.dp)) } }; Spacer(Modifier.height(4.dp)); CompositionLocalProvider(LocalMedia provides { items, index ->
                             if (index in items.indices) gallery = items.map { if (it.threadId.isEmpty()) it.copy(threadId = tid) else it } to index
                         }) { PostContent(parseContent(row.opt("content")), author.name) }; OriginalDivider(Modifier.padding(vertical = 8.dp)) }
                     }
                 } } }
-                ReplyInput(text, { text = it }, target?.let { "回复 @${Author.parse(it.obj("author")).name}..." } ?: "回复 ${post.s("floor")} 楼...", target?.let { Author.parse(it.obj("author")).name }.orEmpty(), { target = null }) {
-                    if (text.isNotBlank()) model.action { api, _ -> api.reply(tid, forum.s("id"), forum.s("name"), text.trim(), post.s("id"), target?.s("id").orEmpty(), target?.let { Author.parse(it.obj("author")) }); text = ""; target = null; refresh++; model.message("回复成功") }
+                OriginalDivider()
+                Row(
+                    Modifier.fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Surface(
+                        Modifier.weight(1f)
+                            .height(42.dp)
+                            .feedbackClickable { target = null; composerOpen = true },
+                        shape = RoundedCornerShape(21.dp),
+                        color = colors.surfaceContainerHigh,
+                    ) {
+                        Row(
+                            Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text.ifBlank { "回复 ${post.s("floor")} 楼..." },
+                                Modifier.weight(1f),
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = if (text.isBlank()) colors.onSurfaceVariant else colors.onSurface,
+                            )
+                            Icon(Icons.AutoMirrored.Rounded.Send, "回复", Modifier.size(18.dp), tint = colors.primary)
+                        }
+                    }
                 }
+            }
+        }
+    }
+    if (composerOpen) {
+        val currentTarget = target
+        val targetAuthor = currentTarget?.let { Author.parse(it.obj("author")) }
+        ThreadCommentEditor(
+            tid = "${tid}_${post.s("id")}_${currentTarget?.s("id").orEmpty()}",
+            initialText = text,
+            onDraftChange = { text = it },
+            close = { composerOpen = false },
+            title = targetAuthor?.let { "回复 @${it.name}" } ?: "回复 ${post.s("floor")} 楼",
+            placeholder = targetAuthor?.let { "回复 @${it.name}..." } ?: "回复 ${post.s("floor")} 楼...",
+        ) { submitted ->
+            model.action { api, _ ->
+                api.reply(tid, forum.s("id"), forum.s("name"), submitted, post.s("id"), currentTarget?.s("id").orEmpty(), targetAuthor)
+                text = ""
+                target = null
+                composerOpen = false
+                refresh++
+                model.message("回复成功")
             }
         }
     }
     gallery?.let { (items, index) -> GalleryDialog(onBack = { galleryBack[0]?.invoke() }) {
         GalleryScreen(items, index, onBackReady = { galleryBack[0] = it }) { galleryBack[0] = null; gallery = null }
     } }
-    actions?.let { row -> PostActions(row, ownThread || ownsPost(model.account, Author.parse(row.obj("author"))), true, { actions = null }, { target = row }, { delete = row }, replyBackdrop) }
+    actions?.let { row -> PostActions(row, ownThread || ownsPost(model.account, Author.parse(row.obj("author"))), true, { actions = null }, { target = row; composerOpen = true }, { delete = row }, replyBackdrop) }
     delete?.let { row -> DeleteConfirmation("删除回复", "确定要删除这条楼中楼回复吗？删除后将无法恢复。", { delete = null }) { model.action { api, _ -> api.deletePost(tid, row.s("id"), forum); delete = null; refresh++ } } }
 }
 
