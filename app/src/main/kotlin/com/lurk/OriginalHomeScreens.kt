@@ -160,7 +160,7 @@ fun OriginalMeScreen() {
             }
             Spacer(Modifier.height(20.dp))
             Text("快捷功能", Modifier.padding(start = 16.dp, bottom = 8.dp), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            SectionCard {
+            SegmentedSettingsSurface(color = MaterialTheme.colorScheme.surfaceContainerLow, outerRadius = 24.dp) {
                 SettingsRow("我的收藏", Icons.Rounded.BookmarkBorder) { open(Route("saved")) }
                 SettingsRow("浏览记录", Icons.Rounded.History) { open(Route("history")) }
                 SettingsRow("设置", Icons.Outlined.Settings) { open(Route("settings")) }
