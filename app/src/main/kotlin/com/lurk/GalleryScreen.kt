@@ -75,23 +75,27 @@ class GalleryOrigins {
     private var hidingOwner: Any? = null
     internal var retainedHeight by mutableFloatStateOf(0f)
         private set
+    private var hidePredicate by mutableStateOf<(() -> Boolean)?>(null)
     private var chromeAlphaSource by mutableStateOf<(() -> Float)?>(null)
     internal val chromeAlpha: Float
         get() = chromeAlphaSource?.invoke()?.coerceIn(0f, 1f) ?: 1f
+    internal fun isHidden(key: String): Boolean =
+        hidden == key && (hidePredicate?.invoke() ?: true)
     fun hide(owner: Any, key: String) = hide(owner, key, 0f)
-    internal fun hide(owner: Any, key: String, strip: Float) {
+    internal fun hide(owner: Any, key: String, strip: Float, active: () -> Boolean = { true }) {
         hidingOwner = owner
         retainedHeight = strip
         hidden = key
+        if (hidePredicate !== active) hidePredicate = active
     }
     internal fun updateChromeAlpha(owner: Any, alpha: () -> Float) {
         if (hidingOwner === owner && chromeAlphaSource !== alpha) chromeAlphaSource = alpha
     }
     internal fun unhideSource(owner: Any) {
-        if (hidingOwner === owner) { hidden = null; retainedHeight = 0f }
+        if (hidingOwner === owner) { hidden = null; retainedHeight = 0f; hidePredicate = null }
     }
     fun reveal(owner: Any) {
-        if (hidingOwner === owner) { hidingOwner = null; hidden = null; retainedHeight = 0f; chromeAlphaSource = null }
+        if (hidingOwner === owner) { hidingOwner = null; hidden = null; retainedHeight = 0f; hidePredicate = null; chromeAlphaSource = null }
     }
     fun returnTarget(scope: Any, index: Int, original: String, viewport: Rect) =
         sources.entries.firstOrNull { (_, source) ->
@@ -119,7 +123,7 @@ internal fun GalleryThumbnail(
             backdrop = galleryBackdrop
         }
     }.drawWithContent {
-        if (registry.hidden != key) drawContent()
+        if (!registry.isHidden(key)) drawContent()
     }.feedbackClickable {
         registry.selected = key
         open(media, index)
@@ -178,7 +182,8 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
     }
     var hostAttached by remember { mutableStateOf(true) }
     var galleryVisible by remember { mutableStateOf(false) }
-    val chromeAlphaProvider = remember(hidingOwner) { { galleryChromeAlpha(galleryBackdropAlpha(motion.position)) } }
+    val chromeAlphaProvider = remember(hidingOwner) { { galleryChromeAlpha(motion.position) } }
+    val hideActiveProvider = remember(hidingOwner) { { motion.position > 0f } }
     fun dismiss() {
         if (motion.returning) return
         pendingFlightPage = null
@@ -207,7 +212,7 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
                     (thumbnail as? android.graphics.drawable.BitmapDrawable)?.bitmap, anchor, returning = true)
                 scrollOwner = 0
                 if (pager.isScrollInProgress) pager.requestScrollToPage(current, pageOffset)
-                registry.hide(hidingOwner, destination.key, anchor.retainedHeight)
+                registry.hide(hidingOwner, destination.key, anchor.retainedHeight, hideActiveProvider)
                 registry.updateChromeAlpha(hidingOwner, chromeAlphaProvider)
                 targetHasHost = destination.value.backdrop?.coordinates?.isAttached == true
             }
@@ -370,7 +375,7 @@ internal fun GalleryContent(media: List<Media>, initial: Int, glass: Boolean, sa
             val latestOverlay by rememberUpdatedState(curOverlay)
             SideEffect {
                 if (anchorKey != null && (showHero || hostAttached)) {
-                    registry.hide(hidingOwner, anchorKey, strip)
+                    registry.hide(hidingOwner, anchorKey, strip, hideActiveProvider)
                     registry.updateChromeAlpha(hidingOwner, chromeAlphaProvider)
                 } else if (galleryVisible) {
                     registry.unhideSource(hidingOwner)

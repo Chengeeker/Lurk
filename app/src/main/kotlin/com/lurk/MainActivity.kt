@@ -41,6 +41,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.coroutineScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -110,7 +111,16 @@ fun LurkApp(incoming: String?, consumeIncoming: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(model.store.int("key_habit_initial_tab_index", 1).coerceIn(0, 3)) }
     LaunchedEffect(model.ready) { if (model.ready) tab = model.store.int("key_habit_initial_tab_index", 1).coerceIn(0, 3) }
     var gallery by remember { mutableStateOf<Pair<List<Media>, Int>?>(null) }
-    SideEffect { activity?.window?.let { window -> androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply { isAppearanceLightStatusBars = !dark && gallery == null; isAppearanceLightNavigationBars = !dark && gallery == null } } }
+    LaunchedEffect(activity, dark, gallery != null) {
+        val window = activity?.window ?: return@LaunchedEffect
+        val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        snapshotFlow { !dark && (gallery == null || origins.chromeAlpha > 0.5f) }
+            .distinctUntilChanged()
+            .collect { light ->
+                controller.isAppearanceLightStatusBars = light
+                controller.isAppearanceLightNavigationBars = light
+            }
+    }
     var galleryEpoch by remember { mutableIntStateOf(0) }
     val backdrop = rememberBackdrop()
     val origins = remember { GalleryOrigins() }
