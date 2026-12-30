@@ -106,7 +106,7 @@ class SubReplyPreviewTest {
         compose.setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalState provides viewModel<LurkState>()) {
-                    CommentFloor("1", post, "1", mutableMapOf(), Semaphore(1), { opened = true }, {})
+                    CommentFloor("1", post, "1", mutableMapOf(), Semaphore(1), { opened = true }, {}, {})
                 }
             }
         }
@@ -135,7 +135,7 @@ class SubReplyPreviewTest {
                 CompositionLocalProvider(LocalState provides viewModel<LurkState>()) {
                     Column {
                         for (post in listOf(multiple, missing)) {
-                            CommentFloor("1", post, "1", mutableMapOf(), Semaphore(1), { opened = post.s("id") }, {})
+                            CommentFloor("1", post, "1", mutableMapOf(), Semaphore(1), { opened = post.s("id") }, {}, {})
                         }
                     }
                 }
