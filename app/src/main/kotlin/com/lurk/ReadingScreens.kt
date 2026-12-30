@@ -347,7 +347,7 @@ fun <T> PagedContent(
                     else if (more) {
                         if (LocalState.current.store.bool("key_habit_auto_load_more", true)) LaunchedEffect(page) { fetch(false) }
                         TextButton(onClick = tapFeedback { fetch(false) }) { Text("加载更多") }
-                    } else OriginalRefreshIndicator(ClassicPhase.NoMore, updated, footer = true)
+                    }
                 }
             }
         }

@@ -228,7 +228,7 @@ fun ThreadScreen(tid: String, targetPid: String, back: () -> Unit) {
     val listState = rememberLucentListState(); val scope = rememberCoroutineScope()
     val backdrop = if (model.store.bool("key_use_liquid_glass_effect")) rememberBackdrop() else null
     var postHeight by remember { mutableIntStateOf(0) }
-    var menu by remember { mutableStateOf(false) }; var compose by remember { mutableStateOf(false) }; var copyBody by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }; var compose by remember { mutableStateOf(false) }; var replyFloor by remember { mutableStateOf<JSONObject?>(null) }; var copyBody by remember { mutableStateOf(false) }
     var lz by rememberSaveable { mutableStateOf(false) }; var reverse by rememberSaveable { mutableStateOf(false) }
     val drafts = LocalReplyDrafts.current
     var refresh by rememberSaveable { mutableIntStateOf(0) }; var reply by rememberSaveable { mutableStateOf(drafts?.get(tid).orEmpty()) }
@@ -295,7 +295,7 @@ fun ThreadScreen(tid: String, targetPid: String, back: () -> Unit) {
                 Text("只看楼主", Modifier.height(48.dp).feedbackClickable { lz = !lz }.padding(horizontal = 4.dp).wrapContentHeight(Alignment.CenterVertically), fontSize = 13.5.sp, color = if (lz) colors.primary else colors.outline, fontWeight = if (lz) FontWeight.Bold else FontWeight.Normal)
                 Spacer(Modifier.weight(1f)); Text("正序", Modifier.height(48.dp).feedbackClickable { reverse = false }.padding(horizontal = 4.dp).wrapContentHeight(Alignment.CenterVertically), fontSize = 13.5.sp, fontWeight = if (!reverse) FontWeight.Bold else FontWeight.Normal, color = if (!reverse) colors.onSurface else colors.outline); Text("|", Modifier.padding(horizontal = 8.dp), fontSize = 13.sp, color = colors.outline.copy(alpha = .3f)); Text("倒序", Modifier.height(48.dp).feedbackClickable { reverse = true }.padding(horizontal = 4.dp).wrapContentHeight(Alignment.CenterVertically), fontSize = 13.5.sp, fontWeight = if (reverse) FontWeight.Bold else FontWeight.Normal, color = if (reverse) colors.onSurface else colors.outline)
             }
-        }) { post -> CommentFloor(tid, post, author.id, previewImages, previewLanes, { floor = post }, { actions = post }, likeNumberWidth) } } }
+        }) { post -> CommentFloor(tid, post, author.id, previewImages, previewLanes, { floor = post }, { replyFloor = post; compose = true }, { actions = post }, likeNumberWidth) } } }
             val galleryChrome = LocalGalleryOrigins.current
             CompositionLocalProvider(LocalBackdrop provides backdrop) {
             ThreadBottomBar(agreement, item.replies, Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = galleryChrome.chromeAlpha }, { compose = true }, { model.toggleAgree(item) }, {
@@ -304,8 +304,32 @@ fun ThreadScreen(tid: String, targetPid: String, back: () -> Unit) {
             }
         }
     }
-    if (compose) ThreadCommentEditor(tid, reply, { reply = it; drafts?.set(tid, it) }, { compose = false }) { submitted ->
-        model.action { api, _ -> api.reply(tid, forum.s("id"), forum.s("name"), submitted); reply = ""; drafts?.remove(tid); compose = false; refresh++; model.message("回复成功") }
+    if (compose) {
+        val targetPost = replyFloor
+        if (targetPost == null) {
+            ThreadCommentEditor(tid, reply, { reply = it; drafts?.set(tid, it) }, { compose = false; replyFloor = null }) { submitted ->
+                model.action { api, _ -> api.reply(tid, forum.s("id"), forum.s("name"), submitted); reply = ""; drafts?.remove(tid); compose = false; refresh++; model.message("回复成功") }
+            }
+        } else {
+            val floorDraftKey = "${tid}_${targetPost.s("id")}"
+            ThreadCommentEditor(
+                tid = floorDraftKey,
+                initialText = drafts?.get(floorDraftKey).orEmpty(),
+                onDraftChange = { drafts?.set(floorDraftKey, it) },
+                close = { compose = false; replyFloor = null },
+                title = "回复第 ${targetPost.s("floor")} 楼",
+                placeholder = "回复第 ${targetPost.s("floor")} 楼...",
+            ) { submitted ->
+                model.action { api, _ ->
+                    api.reply(tid, forum.s("id"), forum.s("name"), submitted, targetPost.s("id"), "", null)
+                    drafts?.remove(floorDraftKey)
+                    replyFloor = null
+                    compose = false
+                    refresh++
+                    model.message("回复成功")
+                }
+            }
+        }
     }
     if (menu) {
         val shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -328,7 +352,7 @@ fun ThreadScreen(tid: String, targetPid: String, back: () -> Unit) {
         }, dismissButton = if (!selecting) { { TextButton(onClick = tapFeedback { selecting = true }) { Text("自由复制") } } } else null,
             confirmButton = { TextButton(onClick = tapFeedback { if (!selecting) { (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("正文", body)); model.message("已复制到剪贴板") }; copyBody = false }) { Text(if (selecting) "关闭" else "复制全文") } })
     }
-    actions?.let { post -> PostActions(post, ownsPost(model.account, Author.parse(post.obj("author"))) || ownThread, false, { actions = null }, { floor = post }, { delete = post }, backdrop) }
+    actions?.let { post -> PostActions(post, ownsPost(model.account, Author.parse(post.obj("author"))) || ownThread, false, { actions = null }, { replyFloor = post; compose = true }, { delete = post }, backdrop) }
     floor?.let { post -> FloorSheet(tid, forum, post, ownThread) { floor = null } }
     delete?.let { post -> val main = post.s("floor") == "1"; DeleteConfirmation(if (main) "删除贴子" else "删除评论", if (main) "确定要删除这篇贴子吗？删除后将无法恢复。" else "确定要删除这条回复吗？删除后将无法恢复。", { delete = null }) { model.action { api, _ -> api.deletePost(tid, post.s("id"), forum, main); delete = null; if (main) back() else refresh++ } } }
     }
@@ -358,7 +382,7 @@ internal fun rememberLikeNumberWidth(digits: Int): Dp {
 }
 
 @Composable
-fun CommentFloor(tid: String, post: JSONObject, authorId: String, previewImages: MutableMap<String, Map<String, JSONArray>>, previewLanes: Semaphore, reply: () -> Unit, actions: () -> Unit, likeNumberWidth: Dp = rememberLikeNumberWidth(1)) {
+fun CommentFloor(tid: String, post: JSONObject, authorId: String, previewImages: MutableMap<String, Map<String, JSONArray>>, previewLanes: Semaphore, reply: () -> Unit, onReply: () -> Unit, actions: () -> Unit, likeNumberWidth: Dp = rememberLikeNumberWidth(1)) {
     val model = LocalState.current; val open = LocalOpen.current; val colors = MaterialTheme.colorScheme
     val author = Author.parse(post.obj("author"))
     val haptics = LocalHapticFeedback.current
@@ -375,7 +399,7 @@ fun CommentFloor(tid: String, post: JSONObject, authorId: String, previewImages:
     }
     var liked by pageState("like:${post.s("id")}") { post.obj("agree").flag("has_agree") }
     var likes by pageState("likes:${post.s("id")}") { post.obj("agree").s("agree_num").toIntOrNull() ?: 0 }
-    Row(Modifier.fillMaxWidth().combinedClickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, hapticFeedbackEnabled = false, onClick = {}, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); actions() }).padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Row(Modifier.fillMaxWidth().combinedClickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, hapticFeedbackEnabled = false, onClick = { haptics.performHapticFeedback(HapticFeedbackType.ContextClick); onReply() }, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); actions() }).padding(horizontal = 16.dp, vertical = 8.dp)) {
         OriginalAvatar(portraitUrl(author.portrait), "${author.name}的头像", Modifier.size(36.dp).clip(CircleShape).feedbackClickable { open(Route("profile", author.id)) }); Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -566,7 +590,7 @@ fun FloorSheet(tid: String, forum: JSONObject, post: JSONObject, ownThread: Bool
                         rows to data.obj("page").flag("has_more")
                     }) { row ->
                         val author = Author.parse(row.obj("author"))
-                        Row(Modifier.fillMaxWidth().combinedClickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, hapticFeedbackEnabled = false, onClick = { target = row; composerOpen = true }, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); actions = row }).padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        Row(Modifier.fillMaxWidth().combinedClickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, hapticFeedbackEnabled = false, onClick = { haptics.performHapticFeedback(HapticFeedbackType.ContextClick); target = row; composerOpen = true }, onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); actions = row }).padding(horizontal = 16.dp, vertical = 4.dp)) {
                             OriginalAvatar(portraitUrl(author.portrait), author.name, Modifier.size(32.dp).clip(CircleShape).feedbackClickable(enabled = author.id.isNotEmpty()) { open(Route("profile", author.id)) }); Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f)) { Row(verticalAlignment = Alignment.CenterVertically) { Text(author.name, Modifier.weight(1f), fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1); Text(relativeTime(row.s("time")), fontSize = 11.sp, color = colors.outline); IconButton(onClick = tapFeedback { actions = row }, modifier = Modifier.size(32.dp)) { Icon(Icons.Rounded.MoreHoriz, "更多操作", Modifier.size(16.dp)) } }; Spacer(Modifier.height(4.dp)); CompositionLocalProvider(LocalMedia provides { items, index ->
                                 if (index in items.indices) gallery = items.map { if (it.threadId.isEmpty()) it.copy(threadId = tid) else it } to index
